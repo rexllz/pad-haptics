@@ -1,0 +1,10 @@
+[package]
+name = "haptic-signal"
+description = "One vibration signal for every controller: made once from a source, then given to whatever motors a controller has"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]

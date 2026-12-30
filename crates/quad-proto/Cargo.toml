@@ -1,0 +1,10 @@
+[package]
+name = "quad-proto"
+description = "Frame format of a vendor HID channel that reaches four motors: typed requests, replies and a send guard. No I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]

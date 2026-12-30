@@ -1,0 +1,13 @@
+# Let the person at the seat make a stand-in for a game controller: pad-haptics stand-in.
+#
+# Not installed unless asked for: ./install.sh --stand-in
+#
+# /dev/uhid lets a program be a HID device of any kind. That is more than this project needs
+# and more than /dev/uinput gives, which game tools commonly open up the same way: a program
+# of yours could also pose as a keyboard, and what it sends is read by the kernel's drivers
+# for HID devices. It is your own programs that gain this, nobody else's.
+#
+# The node is there before the module is loaded, so the rule names it as a static node.
+# Must sort before 73-seat-late.rules, which applies the uaccess tag.
+
+KERNEL=="uhid", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uhid"

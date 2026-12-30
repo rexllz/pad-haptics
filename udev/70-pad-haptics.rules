@@ -1,0 +1,15 @@
+# Let the person at the seat open the raw HID channels of game controllers.
+#
+# The helper decides from what the device declares about itself (HID report descriptor and USB
+# interface descriptors), not from a list of vendors, so new controllers need no new rule.
+# Keyboard, mouse and other non-game interfaces are never opened up, also when they sit on the
+# same device as a controller.
+#
+# Must sort before 73-seat-late.rules, which applies the uaccess tag.
+
+ACTION=="remove", GOTO="pad_haptics_end"
+SUBSYSTEM!="hidraw", GOTO="pad_haptics_end"
+
+PROGRAM=="/usr/local/libexec/pad-hidraw-acl %S%p", TAG+="uaccess"
+
+LABEL="pad_haptics_end"

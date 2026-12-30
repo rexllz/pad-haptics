@@ -1,0 +1,14 @@
+[package]
+name = "dualsense-proto"
+description = "Sony DualSense reports: the few this project sends to a real controller, and what it takes to stand in for one. No I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+# Checks that the descriptor of the stand-in is seen as a game controller.
+hid-topology = { path = "../hid-topology" }

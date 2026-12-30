@@ -1,0 +1,270 @@
+# Using pad-haptics
+
+Installation in detail, every command and how each one keeps a controller safe. For a first try, start with the [README](../README.md#quick-start).
+
+- [Install](#install) · [What the rule does](#what-the-rule-does)
+- [Commands](#commands) · [The motor test page](#the-motor-test-page)
+- [Vibration from sound](#vibration-from-sound) · [A game that has no vibration](#a-game-that-has-no-vibration)
+- [A virtual controller](#a-virtual-controller) · [Back to how it was](#back-to-how-it-was)
+
+## Install
+
+For vendor channels, review [the access rule](#what-the-rule-does)
+before installing it. The Cargo installation above is enough for kernel rumble.
+
+```sh
+git clone https://github.com/rexllz/pad-haptics
+cd pad-haptics
+./install.sh
+```
+
+For the tool alone, run `./install.sh --user-only` instead. To remove a
+script installation, use `./install.sh --uninstall`.
+
+`./install.sh` builds the workspace, puts `pad-haptics` in `~/.cargo/bin`, and asks for root
+once to install two files:
+
+- `/etc/udev/rules.d/70-pad-haptics.rules`
+- `/usr/local/libexec/pad-hidraw-acl`, the helper the rule calls
+
+### What the rule does
+
+Linux gives raw HID nodes to root only. The rule opens a raw node to the person sitting at
+the machine when the device says about itself that it is a game controller:
+
+- the interface declares game input (joystick, gamepad, wheel), or
+- the interface is vendor-defined and another interface of the same device is a game
+  controller.
+
+The decision is made from the HID report descriptor and the USB interface descriptors, not
+from a list of vendors or products, so a controller released tomorrow is handled the same way.
+
+An interface that declares a keyboard, a mouse or anything else that is not game input stays
+closed, also when it sits on a controller. Opening it would let any program read what is
+typed.
+
+What you accept by installing it: every program you run can then talk to the private channel
+of your controllers, including commands this project refuses to send. That is the same kind
+of access the device rules shipped with Steam grant for the controllers they list.
+
+To remove it, run `./install.sh --uninstall`. It deletes the files and has udev read its
+rules again. A channel that is open at that moment stays open until its controller is
+plugged in again.
+
+### The option `--stand-in`
+
+```sh
+./install.sh --stand-in
+```
+
+Only `pad-haptics stand-in` needs this. It installs a third file,
+`/etc/udev/rules.d/71-pad-haptics-stand-in.rules`, which opens `/dev/uhid` to the person
+sitting at the machine. Through that node a program makes a HID device that exists in
+software only.
+
+What you accept by installing it: every program you run can then make such a device of any
+kind, a keyboard that types included, and hands the kernel's HID drivers a report descriptor
+of its own choosing. That is close to what `/dev/uinput` allows, which the device rules
+shipped with Steam open the same way. It is not installed unless asked for.
+
+`./install.sh --uninstall` removes it with the rest. The node stays open until the computer
+restarts; to close it at once, run `setfacl -b /dev/uhid` as root.
+
+## Commands
+
+```text
+pad-haptics probe                 list controllers, their actuators and how each can be reached
+pad-haptics rumble                the two grip motors of any controller, through the kernel
+pad-haptics ui                    a page in the browser for trying every motor by hand
+pad-haptics listen                what this computer plays, as vibration on the controller
+pad-haptics listen -- COMMAND     the same for as long as a command runs
+pad-haptics stand-in              a controller that is not there, played on the controller that is
+pad-haptics rest                  every controller back to how it is without this program
+pad-haptics channel info          what a controller says about itself over its vendor channel
+pad-haptics channel profile       the settings it holds (read only)
+pad-haptics channel watch         sticks, triggers and buttons as the controller reads them
+pad-haptics channel vibrate       run chosen motors and show what the sensors did
+pad-haptics channel verify        the whole check: read everything, then each motor on its own
+pad-haptics channel demo          a different number of pulses on each motor, to tell them apart by hand
+```
+
+`probe` reads sysfs only and opens nothing. Its last lines say whether a stand-in can be
+made. `channel` is for a controller whose protocol brings such tools; which protocol answers
+is decided by what the connected controller declares, not by a name on the command line.
+`pad-haptics --help` lists every command and option.
+
+## The motor test page
+
+`pad-haptics ui` starts a small server and opens its page: one card per motor with **Pulse**
+and **Hold**, a count test, what the controller reads from its own sticks and triggers, and
+marks for where each motor was felt. The marks go into the journal, so the person holding the
+controller does not have to report anything.
+
+![The motor test page](motor-test.png)
+
+It drives whatever it finds: the motors or coils a controller has behind its own channel next
+to its kernel rumble for comparison, or the kernel rumble alone of any other controller. A
+coil takes no strength but a waveform, so the page gives it a tone whose pitch can be chosen
+(40 to 250 turns a second) and whose strength the slider sets. A controller that goes to
+sleep and wakes up is picked up again.
+
+How it stays safe:
+
+- It listens on `127.0.0.1` only, answers only under its own address, and wants the key that
+  is part of the address it prints. Another program or another web page cannot reach the
+  motors.
+- A motor runs only while the page keeps asking, for at most five seconds in one go. Hiding
+  or closing the tab stops the motors and lets the controller go.
+- A tone never uses more than four fifths of a coil's swing, and it fades in and out.
+- The server leaves by itself after 20 minutes without a page.
+
+Every report sent to or received from a vendor channel is written to a journal in
+`~/.local/state/pad-haptics/journal/`, one JSON object per line, so that it can be said
+afterwards exactly what was done to a device.
+
+## Vibration from sound
+
+`pad-haptics listen` turns what the computer plays into vibration on whatever controller is
+connected. Sound is the first source of a signal that does not depend on the controller:
+
+1. **A source makes the signal once.** It is a waveform for each of four places: the two
+   grips and the two triggers. From sound, the low end (below 90 Hz) goes to the grips as it
+   is, left to left and right to right. Of the rest, the first moment of every sudden sound
+   goes to the triggers: a shot or a hit passes, a voice or a held note does not.
+2. **A game comes first.** While a game vibrates a place itself, the signal leaves that place
+   alone, and comes back within a second after the game let go. The signal fills the places a
+   game cannot reach, such as motors in the triggers of a controller that the game takes for
+   a plain two-motor pad, and every place of a game that does not vibrate at all.
+3. **A controller is given as much of it as its motors can show.** A coil is given the
+   waveform itself. A motor that only knows "how strong" is told the strength of its waveform
+   twenty times a second. Four such motors each stand for their own place. The two that every
+   controller has through the kernel share the signal by kind: the heavy one takes the low
+   end, the light one the sudden sounds. A place without a motor gets nothing.
+
+So a controller needs no settings of its own. What it needs is a way to deliver strengths or
+waveforms to its motors, and there are few such ways:
+
+| Way | Reaches | Found by |
+|---|---|---|
+| The kernel's rumble | Two motors of any controller with a driver | What the driver says it can do |
+| Strengths over a vendor channel | Motors the kernel does not reach, such as one in each trigger | The channel the controller declares, and its answer to a read |
+| Sound to the controller's own sound card | Coils in the grips | A sound card on the same USB device with the channels for it |
+| A stream over a vendor channel | Coils in the grips and in the triggers | The channel the controller declares, and what it answers about its coils |
+| Trigger effects | A motor or a mechanism in each trigger | The reports the controller declares |
+
+A controller none of these knows is driven through the kernel, like any other.
+
+```text
+pad-haptics listen                   follow the sound until Ctrl+C
+pad-haptics listen -- COMMAND        follow it for as long as COMMAND runs
+pad-haptics listen --kernel          the kernel's two motors, also where there are more
+pad-haptics listen --both            do not give way to a game: both vibrate
+pad-haptics listen --leave triggers  never fill in the triggers (or grips, or one place by name)
+pad-haptics listen --max 60          no motor above 60 percent (80 unless told otherwise)
+pad-haptics listen --gain 6          treat the sound as 6 dB louder than it is
+pad-haptics listen --delay 150       vibrate 150 ms later, for sound that is heard late (Bluetooth)
+pad-haptics listen --dry-run         no controller: print what the motors would be told
+pad-haptics listen --dry-run --coils the same for a controller with coils
+```
+
+### A game that has no vibration
+
+Give the game to `listen` as its command. It lasts as long as the game does, passes on a
+request to stop, and ends with what the game ended with. In Steam, as the game's launch
+options:
+
+```text
+pad-haptics listen -- %command%
+```
+
+What to expect:
+
+- The sound that is heard is everything the computer plays, not the game alone. Music with a
+  strong beat moves the grips like an explosion does. Telling effects from music is not done
+  yet.
+- Loudness is relative. The loudest thing lately is full strength, so a quiet game and a
+  loud one feel alike. `--max` and `--gain` change how strong it feels.
+- A trigger motor only speaks while its trigger is held, when the controller reports that.
+  Otherwise the grip on that side takes its part.
+- What a game does through the kernel can be watched, and that is what "a game comes first"
+  goes by. A game or Steam that writes to a controller's raw channel itself cannot be
+  watched.
+- Coils that are fed over a vendor channel play either the stream or the game's rumble,
+  never both. So the stream is switched off the moment a game rumbles, and the game keeps
+  the coils for ten seconds after.
+
+It hears the default output through `pw-record`, the recorder that comes with PipeWire, as a
+passive stream: nothing arrives while nothing plays. The sound is reduced to a few numbers
+in memory. Nothing is stored, nothing is sent anywhere, and no microphone is opened. A
+waveform for coils is only ever played to the controller's own sound card, with its other
+channels silent.
+
+How it stays safe:
+
+- Sound that stopped arriving moves nothing. After 0.3 s without new sound the motors rest.
+- No motor is driven above `--max`.
+- A sound that stays fades within seconds, and a motor that averaged more than half drive
+  over half a minute is turned down.
+- The motors are switched off, triggers set free and coils given back when the sound ends,
+  on Ctrl+C and SIGTERM, on an error, and when the controller stops answering. If the
+  program is killed outright, the kernel ends its rumble; for everything else there is
+  `pad-haptics rest`.
+
+Every ten seconds a line goes to the journal: how much sound arrived, how loud it was, the
+strongest drive of each motor, and how many commands the controller answered.
+
+## A virtual controller
+
+Some games do more for one kind of controller than for any other: they tell each trigger what
+to do. `pad-haptics stand-in` puts a controller of that kind beside the connected one, in
+software only. Buttons, sticks and triggers of the real controller are passed on to it, and
+what a game asks of it is played on the motors the real controller has:
+
+- its rumble on the two grip motors, as it is;
+- what a trigger is told on the motor in that trigger, where the controller has one this
+  program can reach: a trigger that is to shake shakes, a trigger that is to give way like
+  the trigger of a weapon ticks once at that point, a trigger that is to push back ticks
+  where the push begins.
+
+```text
+pad-haptics stand-in                 until Ctrl+C
+pad-haptics stand-in -- COMMAND      for as long as COMMAND runs
+pad-haptics stand-in --bluetooth     say it is connected by Bluetooth
+pad-haptics stand-in --swap-upper    swap the two upper face buttons
+pad-haptics stand-in --max 60        no motor above 60 percent
+```
+
+What to know before trying it:
+
+- **It is experimental.** Whether a game accepts it depends on the kernel's driver, SDL,
+  Steam and Proton.
+- It needs `./install.sh --stand-in` (see above).
+- Which controller it stands in for, and why that one, is in [controllers and protocols](controllers.md).
+- Today it adds something only for a controller with motors in its triggers that this
+  program can reach. For any other controller it passes the rumble on and nothing more.
+- A game's waveforms for coils do not arrive. Games play those to the controller's sound
+  card, and a stand-in made this way has none.
+- The game has to see the stand-in and not the real controller. With a command, the command
+  is told to pass the real one over (`SDL_GAMECONTROLLER_IGNORE_DEVICES`); a game that does
+  not use SDL sees both. Steam Input has to be off for the game, or Steam answers in the
+  game's place.
+- `--bluetooth` is for programs that pass over such a controller "on a cable" when they find
+  no cable for it.
+- The two upper face buttons are numbered by their letter in some drivers and by their place
+  in others. The guess is by letter except for drivers known to go by place; `--swap-upper`
+  turns a wrong guess around.
+- A controller that falls asleep is waited for. The stand-in stays, at rest, and takes the
+  controller up again when it is back.
+- While it runs, programs that read the real controller through the kernel's input layer
+  see nothing from it; its buttons and sticks are passed on to the stand-in inside this
+  computer and neither stored nor sent anywhere. A program that reads the controller's raw
+  channel still sees it.
+- A level that a game set and then forgot is switched off after ten seconds without a word
+  from the game.
+
+## Back to how it was
+
+`pad-haptics rest` puts every connected controller back to how it is without this program:
+motors off, triggers free, coils given back to the game's rumble. Every command does that
+itself on the way out. This one is for after a program that ended before it could: killed
+outright, or a computer that crashed. Switching the controller off and on does it as well.

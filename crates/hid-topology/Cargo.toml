@@ -1,0 +1,10 @@
+[package]
+name = "hid-topology"
+description = "Tell game-controller and vendor-defined HID interfaces apart from what the device declares"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]

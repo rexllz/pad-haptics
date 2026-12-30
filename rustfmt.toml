@@ -1,0 +1,3 @@
+# Denser than the default: fewer one-field-per-line literals in tables and tests.
+max_width = 110
+use_small_heuristics = "Max"

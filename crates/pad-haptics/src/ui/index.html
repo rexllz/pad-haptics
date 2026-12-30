@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motor test · pad-haptics</title>
+<link rel="stylesheet" href="/ui.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Motor test</h1>
+    <p id="pad" class="pad">Looking for a controller.</p>
+  </div>
+  <button id="stop" type="button" class="stop">Stop <kbd>Esc</kbd></button>
+</header>
+
+<p id="hint" class="hint" hidden></p>
+
+<main id="main" hidden>
+  <p class="how">
+    Hold the controller. <b>Pulse</b> runs one motor for half a second; <b>Hold</b> runs it while you
+    keep the button pressed. Then mark where you felt it. The marks are saved, so nobody has to watch.
+  </p>
+
+  <section id="tone" class="bar" hidden>
+    <span class="ask">A coil is given a tone. Its pitch:</span>
+    <span id="pitches" class="pitches"></span>
+  </section>
+
+  <div id="groups"></div>
+
+  <section class="bar">
+    <button id="count" type="button">Count test</button>
+    <button id="all" type="button">All together</button>
+    <span id="doing" class="doing" role="status"></span>
+  </section>
+  <p class="how small">
+    Count test: every motor of the first group in turn, and the number of pulses says which one it is.
+    Keys <kbd>1</kbd> to <kbd>9</kbd> pulse the motor with that number.
+  </p>
+
+  <section class="cols">
+    <div>
+      <h2>What the controller reads</h2>
+      <div id="sensors" class="sensors"></div>
+      <p id="buttons" class="small"></p>
+    </div>
+    <div>
+      <h2>Controller</h2>
+      <dl id="facts" class="facts"></dl>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p id="message" class="message" role="status"></p>
+  <p class="small">
+    A motor stops when you let go, when this tab is hidden or closed, and after
+    <span id="limit">a few</span> seconds in one go.
+  </p>
+  <p id="journal" class="small"></p>
+</footer>
+<script src="/ui.js"></script>
+</body>
+</html>

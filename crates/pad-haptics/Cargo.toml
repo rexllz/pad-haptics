@@ -1,0 +1,17 @@
+[package]
+name = "pad-haptics"
+description = "Find the actuators of game controllers and drive them: kernel rumble for any pad, vendor channels where one is known"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+hid-topology = { path = "../hid-topology" }
+quad-proto = { path = "../quad-proto" }
+dualsense-proto = { path = "../dualsense-proto" }
+flydigi-proto = { path = "../flydigi-proto" }
+haptic-signal = { path = "../haptic-signal" }
+# ioctl, access and signal numbers and the kernel's input structs.
+libc = "0.2"
