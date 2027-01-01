@@ -103,7 +103,9 @@ pad-haptics listen --no-kinds      # one run without it
 ```
 
 - It looks at the last two seconds about once a second, which takes 3.4 ms on one core and
-  36 MiB of memory. It is written out by hand in Rust and needs no other software.
+  36 MiB of memory. The model is CED-Tiny, with 5.5 million parameters for 527 kinds of sound.
+- The arithmetic is written out by hand in Rust, about 1,250 lines with only the standard
+  library. It uses AVX-512 or AVX2 where the processor has them and needs no other software.
 - The sound is never stored or sent anywhere. Of a sound it named, twelve numbers are kept.
 - When it finds an effect, a sound that is less plainly noise is let through as well. When
   it finds none, the way is closed, which keeps music and speech out from the first seconds.

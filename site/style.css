@@ -74,6 +74,7 @@ footer span:first-child { margin-right: auto }
   text { font-size: 20px } tspan { font-size: 19px }
   dl > div, .with-picture { grid-template-columns: minmax(0, 1fr) }
   pre { font-size: 14px; padding: 12px 14px }
+  p code { white-space: normal; overflow-wrap: anywhere }
   footer span { flex-basis: 100% }
 }
 @media print { body { print-color-adjust: exact } }
