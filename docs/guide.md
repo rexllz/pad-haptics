@@ -166,6 +166,7 @@ pad-haptics listen --leave triggers  never fill in the triggers (or grips, or on
 pad-haptics listen --max 60          no motor above 60 percent (80 unless told otherwise)
 pad-haptics listen --gain 6          treat the sound as 6 dB louder than it is
 pad-haptics listen --delay 150       vibrate 150 ms later, for sound that is heard late (Bluetooth)
+pad-haptics listen --trace           note every moment in the journal, to find out why a sound was or was not felt
 pad-haptics listen --dry-run         no controller: print what the motors would be told
 pad-haptics listen --dry-run --coils the same for a controller with coils
 ```
@@ -209,7 +210,8 @@ What to expect:
 
 It hears the default output through `pw-record`, the recorder that comes with PipeWire, as a
 passive stream: nothing arrives while nothing plays. The sound is reduced to a few numbers
-in memory. Nothing is stored, nothing is sent anywhere, and no microphone is opened. A
+in memory. Nothing is stored unless `--trace` asks for numbers (see below), nothing is sent
+anywhere, and no microphone is opened. A
 waveform for coils is only ever played to the controller's own sound card, with its other
 channels silent.
 
@@ -225,7 +227,29 @@ How it stays safe:
   `pad-haptics rest`.
 
 Every ten seconds a line goes to the journal: how much sound arrived, how loud it was, the
-strongest drive of each motor, and how many commands the controller answered.
+strongest drive of each motor, how often something was pressed, and how many commands the
+controller answered.
+
+### Why was that not felt?
+
+`--trace` adds a line twenty times a second, about 15 MB an hour, while there is sound, a
+finger on the controller or a motor running. It holds numbers only: never the sound itself,
+and never which button it was.
+
+| Name | What it says |
+|---|---|
+| `loud` | The loudest moment of all the sound, in decibels under full scale (-99 is silence) |
+| `low`, `low-kept` | The low end, which goes to the grips, and what was left of it once music and held notes were taken out |
+| `high`, `high-kept` | Everything above 300 Hz, and the sudden starts in it, which are all that goes to the triggers |
+| `music` | How sure it is that music plays, in percent |
+| `signal-…` | The strength of each of the four places, 0 to 100, before presses and the game have their say |
+| `pressed`, `busy`, `answer` | Whether something went down, whether something is held or moved, and the percent of the signal that is let through because of it |
+| `game` | Whether the game vibrates the controller itself |
+| the motors by name | What each motor was told, in percent |
+
+To read it: find the time of the sound in question, then follow the line from left to right.
+A sound that is loud in `high` and near -99 in `high-kept` went on without a sudden start,
+such as a hiss. One with `answer` at 0 came while nothing was touched for a while.
 
 ## A virtual controller
 

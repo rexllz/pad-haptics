@@ -188,8 +188,9 @@ impl Side {
         }
     }
 
-    /// The waveform for the grip and the waveform for the trigger of this side.
-    fn run(&mut self, sample: f32) -> (f32, f32) {
+    /// The waveform for the grip and the waveform for the trigger of this side, and all of
+    /// the upper band, which the trigger gets the sudden starts of.
+    fn run(&mut self, sample: f32) -> (f32, f32, f32) {
         // One sample that is not a number would stay in a filter for ever.
         let x =
             if sample.is_finite() { f64::from(sample.clamp(-LOUDEST_SAMPLE, LOUDEST_SAMPLE)) } else { 0.0 };
@@ -198,8 +199,23 @@ impl Side {
         let now = self.now.run(upper.abs());
         let before = self.before.run(upper.abs());
         let open = if now > QUIET { (1.0 - SUDDEN * before / now).clamp(0.0, 1.0) } else { 0.0 };
-        (body, upper * open)
+        (body, upper * open, upper)
     }
+}
+
+/// How loud the sound was over some stretch of time, and how much of it became signal: the
+/// highest level of each, 0 to 1 of full scale. It is what a record needs to tell why a
+/// sound was or was not felt, and it holds nothing a sound could be made from again.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Heard {
+    /// The low end, which shakes a body.
+    pub low: f32,
+    /// What of it went on to the grips.
+    pub low_kept: f32,
+    /// Everything above, which is heard more than felt.
+    pub high: f32,
+    /// What of it went on to the triggers: the sudden starts.
+    pub high_kept: f32,
 }
 
 /// Sound to the signal.
@@ -218,12 +234,19 @@ pub struct FromSound {
     music: Option<(Familiar, Strikes)>,
     /// Sound that is held back until it is known whether it is new.
     held: VecDeque<(f32, f32)>,
+    /// How loud it was since the last [`FromSound::heard`].
+    heard: Heard,
 }
 
 impl FromSound {
     /// `rate` is the number of samples of sound in a second.
     pub fn new(rate: u32) -> FromSound {
-        FromSound { sides: [Side::new(rate); SIDES], music: None, held: VecDeque::new() }
+        FromSound {
+            sides: [Side::new(rate); SIDES],
+            music: None,
+            held: VecDeque::new(),
+            heard: Heard::default(),
+        }
     }
 
     /// The same without the music in it. The signal comes [`Familiar::ahead`] samples late.
@@ -251,9 +274,22 @@ impl FromSound {
             self.held.push_back(sound);
             sound = self.held.pop_front().unwrap_or_default();
         }
-        let (left_grip, left_trigger) = self.sides[0].run(sound.0);
-        let (right_grip, right_trigger) = self.sides[1].run(sound.1);
-        [left_grip * new[0], right_grip * new[0], left_trigger * new[1], right_trigger * new[1]]
+        let (left_grip, left_trigger, left_upper) = self.sides[0].run(sound.0);
+        let (right_grip, right_trigger, right_upper) = self.sides[1].run(sound.1);
+        let frame = [left_grip * new[0], right_grip * new[0], left_trigger * new[1], right_trigger * new[1]];
+        let highest = |so_far: f32, left: f32, right: f32| so_far.max(left.abs()).max(right.abs());
+        self.heard = Heard {
+            low: highest(self.heard.low, left_grip, right_grip),
+            low_kept: highest(self.heard.low_kept, frame[0], frame[1]),
+            high: highest(self.heard.high, left_upper, right_upper),
+            high_kept: highest(self.heard.high_kept, frame[2], frame[3]),
+        };
+        frame
+    }
+
+    /// How loud the sound was since the last call, and how much of it became signal.
+    pub fn heard(&mut self) -> Heard {
+        std::mem::take(&mut self.heard)
     }
 }
 
@@ -1482,6 +1518,41 @@ mod tests {
         let sound = joined(&[silence(0.2), swell(220.0, 0.3, 0.08, 1.0)]);
         let out = coil_of(&both(&sound));
         assert_eq!(peak(&out), 0.0);
+    }
+
+    #[test]
+    fn what_was_heard_tells_the_low_end_from_the_rest_and_what_became_of_each() {
+        let mut sound = FromSound::new(RATE);
+        let play = |sound: &mut FromSound, samples: Vec<f32>| {
+            for sample in samples {
+                sound.push(sample, sample);
+            }
+            sound.heard()
+        };
+        // A low tone: all of it goes on to the grips, and there is nothing above it.
+        let low = play(&mut sound, tone(60.0, 0.5, 0.5));
+        assert!(low.low > 0.3, "{low:?}");
+        assert_eq!(low.low_kept, low.low);
+        assert!(low.high < 0.05 && low.high_kept < 0.05, "{low:?}");
+        // Asked again at once there was nothing in between.
+        assert_eq!(sound.heard(), Heard::default());
+        // A high sound that goes on, a hiss or a pot that boils: its start goes on to the
+        // triggers, and once it has gone on for a while it is heard and nothing of it does.
+        let start = play(&mut sound, tone(2_000.0, 0.5, 1.0));
+        assert!(start.high > 0.3 && start.high_kept > 0.1, "{start:?}");
+        let held = play(&mut sound, tone(2_000.0, 0.5, 0.5));
+        assert!(held.high > 0.3, "{held:?}");
+        assert_eq!(held.high_kept, 0.0);
+        assert!(held.low < 0.05, "{held:?}");
+        // Music that is left out is heard as loud as before and kept less.
+        let mut without = FromSound::without_music(RATE);
+        let beat = joined(&[hit(60.0, 0.5), silence(0.25)]);
+        for _ in 0..80 {
+            play(&mut without, beat.clone());
+        }
+        let known = play(&mut without, beat.clone());
+        assert!(without.music() > 0.5, "music {}", without.music());
+        assert!(known.low > 0.2 && known.low_kept < known.low / 2.0, "{known:?}");
     }
 
     #[test]

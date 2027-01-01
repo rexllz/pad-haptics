@@ -106,6 +106,20 @@ impl Journal {
         self.write(&line);
     }
 
+    /// Record numbers that belong together, each under its name and as a whole number: one
+    /// moment of something that is followed over time.
+    pub fn values(&mut self, name: &str, values: &[(&str, f32)]) {
+        let mut line =
+            format!("{{\"t_ms\":{:.1},\"kind\":\"values\",\"name\":{}", self.elapsed_ms(), quote(name));
+        for (key, value) in values {
+            // Adding nothing turns a rounded "-0" into "0".
+            let value = if value.is_finite() { value.round() + 0.0 } else { 0.0 };
+            line.push_str(&format!(",{}:{value:.0}", quote(key)));
+        }
+        line.push('}');
+        self.write(&line);
+    }
+
     fn write(&mut self, line: &str) {
         // A writer that panicked mid-line cannot make the next line worse.
         let mut out = self.out.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -190,6 +204,29 @@ fn unused(dir: &Path, name: &str) -> io::Result<(File, PathBuf)> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn values_are_whole_numbers_under_their_names() {
+        let path = std::env::temp_dir().join(format!("pad-haptics-values-{}.jsonl", std::process::id()));
+        let mut journal = Journal::at(&path);
+        journal.values(
+            "tick",
+            &[("loud", -6.4), ("left-grip", 79.6), ("odd \"name\"", -0.2), ("none", f32::NAN)],
+        );
+        journal.values("tick", &[]);
+        drop(journal);
+        let record = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        let lines: Vec<&str> = record.lines().collect();
+        assert_eq!(lines.len(), 2);
+        let (head, rest) = lines[0].split_once(",\"kind\"").unwrap();
+        assert!(head.starts_with("{\"t_ms\":"), "{head}");
+        assert_eq!(
+            rest,
+            ":\"values\",\"name\":\"tick\",\"loud\":-6,\"left-grip\":80,\"odd \\\"name\\\"\":0,\"none\":0}"
+        );
+        assert!(lines[1].ends_with("\"kind\":\"values\",\"name\":\"tick\"}"), "{}", lines[1]);
+    }
 
     #[test]
     fn quotes_json_strings() {

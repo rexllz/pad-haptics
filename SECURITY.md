@@ -19,10 +19,13 @@ vulnerability. So does anything that lets one program reach what it otherwise co
   is made anew for every run, and refuses requests that name another host or come from
   another page. It ends by itself when nobody has used it for a while.
 - **Sound.** `pad-haptics listen` reads what the computer plays, never a microphone. Nothing
-  of it is stored or sent anywhere.
+  of it is sent anywhere, and nothing is stored unless you ask with `--trace`. Then the
+  record of the run holds how loud the sound was twenty times a second, in two ranges. No
+  sound can be made from that again, but it shows when something played.
 - **Buttons.** `pad-haptics listen` asks the kernel how the buttons and sticks of the
-  controller it vibrates stand, to tell what the player caused. None of it is stored.
-  `--no-presses` turns that off.
+  controller it vibrates stand, to tell what the player caused. The record of the run
+  holds how often something was pressed, and with `--trace` also when. Which button it was
+  is never stored. `--no-presses` turns all of that off.
 - **The network.** Nothing in this project connects to another machine.
 - **Records of runs.** Each run writes what it sent to a controller and what it read from it
   to `~/.local/state/pad-haptics/journal`. Look through a record before you attach it to an

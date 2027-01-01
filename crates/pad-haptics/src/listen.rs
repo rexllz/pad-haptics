@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use haptic_signal::{Answer, Drive, Familiar, FromSound, Mix, Motor, Place, Strengths, Takes, Yield};
+use haptic_signal::{
+    Answer, Drive, Familiar, FromSound, Heard, Mix, Motor, Place, Strengths, Takes, Touch, Yield,
+};
 
 use crate::journal::Journal;
 use crate::rig::{self, Actuator, KERNEL_ACTUATORS, KERNEL_GROUP, Pressed, Rig, Sensors, WAVE_RATE, WaveOut};
@@ -55,6 +57,12 @@ const MOST_RANGE: std::ops::RangeInclusive<u8> = 10..=100;
 const GAIN_RANGE: std::ops::RangeInclusive<f32> = -40.0..=40.0;
 /// The longest `--delay`, in milliseconds. Sound over Bluetooth is heard about this late.
 const LONGEST_DELAY_MS: u32 = 500;
+/// The names under which `--trace` notes the signal of every place, in the order of
+/// [`Place::ALL`].
+const SIGNAL_KEYS: [&str; 4] =
+    ["signal-left-grip", "signal-right-grip", "signal-left-trigger", "signal-right-trigger"];
+/// Below this level a sound is not worth a line of `--trace`: 60 dB under full scale.
+const TRACE_FROM: f32 = 0.001;
 
 /// What is heard, shared between the thread that reads the sound and the loop that drives
 /// the motors.
@@ -167,6 +175,12 @@ impl Hearing {
         }
         let arrived = std::mem::take(&mut self.arrived) as f32 / RATE as f32;
         (if fresh { strengths } else { [0.0; 4] }, std::mem::take(&mut self.loudest), arrived)
+    }
+
+    /// How loud the sound was since the last look, how much of it became signal, and how
+    /// sure it is that music plays.
+    fn heard(&mut self) -> (Heard, f32) {
+        (self.sound.heard(), self.sound.music())
     }
 
     /// Start giving waveforms to `out`, for `coils` motors.
@@ -288,11 +302,13 @@ struct Tally {
     changes: u64,
     top: Vec<u8>,
     game_seconds: f32,
+    /// How often a button or a trigger went down.
+    presses: u64,
 }
 
 impl Tally {
     fn new(motors: usize) -> Tally {
-        Tally { changes: 0, top: vec![0; motors], game_seconds: 0.0 }
+        Tally { changes: 0, top: vec![0; motors], game_seconds: 0.0, presses: 0 }
     }
 }
 
@@ -320,6 +336,9 @@ struct Session {
     applied_at: Instant,
     /// What every chosen motor does now, in percent, whatever it takes.
     doing: Vec<u8>,
+    /// In the last tick: whether something was pressed, whether something was held or
+    /// moved, and how much of the signal the presses left.
+    touched: Option<(Touch, f32)>,
     /// Since the last report, and since the start.
     lately: Tally,
     whole: Tally,
@@ -365,6 +384,7 @@ impl Session {
             rig,
             applied: vec![0; actuators.len()],
             doing: vec![0; chosen.len()],
+            touched: None,
             lately: Tally::new(chosen.len()),
             whole: Tally::new(chosen.len()),
             drive: Drive::new(motors, options.most),
@@ -437,6 +457,11 @@ impl Session {
             let touch = pressed().map_err(|e| format!("its buttons cannot be seen any more: {e}"))?;
             let kept = answer.step(touch, seconds);
             share = share.map(|share| share * kept);
+            if touch.pressed {
+                self.lately.presses += 1;
+                self.whole.presses += 1;
+            }
+            self.touched = Some((touch, kept));
         }
         let wanted = self.drive.step(strengths, share, held, seconds).to_vec();
         // Every actuator that was not chosen stays at nothing, and so does one that takes a
@@ -477,6 +502,7 @@ impl Session {
         self.rig.stop();
         self.applied.fill(0);
         self.doing.fill(0);
+        self.touched = None;
         self.drive.rest();
         if self.coils > 0 {
             locked(hearing).share(&[]);
@@ -512,6 +538,9 @@ impl Session {
             .map(|(&i, top)| format!("{} up to {top}", self.actuators[i].id))
             .collect();
         let mut line = format!("{} changes; {}", tally.changes, tops.join(", "));
+        if self.presses.is_some() {
+            line.push_str(&format!("; presses: {}", tally.presses));
+        }
         if self.watches {
             line.push_str(&format!("; the game vibrated for {:.1} s", tally.game_seconds));
         }
@@ -522,6 +551,54 @@ impl Session {
             }
         }
         line
+    }
+
+    /// One line of `--trace`: what was heard in this tick, what became of it and what the
+    /// motors were told. `None` when nothing was heard, touched or told.
+    ///
+    /// Levels are in decibels under full scale, the rest in percent or as 0 and 1. Which
+    /// button it was is not in it, and no sound can be made from it again.
+    fn traced(
+        &self,
+        loudest: f32,
+        heard: Heard,
+        music: f32,
+        strengths: [f32; 4],
+    ) -> Option<Vec<(&'static str, f32)>> {
+        let touch = self.touched.map(|(touch, _)| touch);
+        let quiet = loudest < TRACE_FROM
+            && !touch.is_some_and(|touch| touch.pressed || touch.busy)
+            && self.doing.iter().all(|&percent| percent == 0);
+        if quiet {
+            return None;
+        }
+        let flag = |on: bool| if on { 1.0 } else { 0.0 };
+        let mut line = vec![
+            ("loud", level_db(loudest)),
+            ("low", level_db(heard.low)),
+            ("low-kept", level_db(heard.low_kept)),
+            ("high", level_db(heard.high)),
+            ("high-kept", level_db(heard.high_kept)),
+            ("music", music * 100.0),
+        ];
+        line.extend(SIGNAL_KEYS.into_iter().zip(strengths.map(|strength| strength * 100.0)));
+        if let Some((touch, kept)) = self.touched {
+            line.extend([
+                ("pressed", flag(touch.pressed)),
+                ("busy", flag(touch.busy)),
+                ("answer", kept * 100.0),
+            ]);
+        }
+        if self.watches {
+            line.push(("game", flag(self.game_now)));
+        }
+        line.extend(
+            self.chosen
+                .iter()
+                .zip(&self.doing)
+                .map(|(&i, &percent)| (self.actuators[i].id, f32::from(percent))),
+        );
+        Some(line)
     }
 
     /// What happened since the last report, for the record.
@@ -544,6 +621,11 @@ struct Dry {
     applied: Vec<u8>,
     coils: bool,
 }
+
+/// Said once when every tick is noted.
+const TRACING: &str = "tracing: twenty times a second the journal gets how loud the sound was, how much of it \
+                       became vibration, whether something was pressed and what the motors were told. \
+                       Not the sound itself, and not which button. About 15 MB an hour.";
 
 /// Said once when a controller is taken in use and a game's own rumble cannot be watched.
 const BLIND: &str =
@@ -739,6 +821,8 @@ struct Options {
     seconds: Option<u64>,
     /// A command is run alongside, and the output belongs to it.
     beside: bool,
+    /// Note every tick in the journal.
+    trace: bool,
 }
 
 impl Options {
@@ -775,6 +859,11 @@ fn places_named(text: &str) -> Result<[bool; 4], String> {
     Ok(named)
 }
 
+/// A level in decibels under full scale, and -99 for silence.
+fn level_db(level: f32) -> f32 {
+    if level > 0.000_011 { (20.0 * level.log10()).round() } else { -99.0 }
+}
+
 fn decibels(level: f32) -> String {
     if level > 0.000_01 { format!("{:>4.0} dB", 20.0 * level.log10()) } else { " silent".to_string() }
 }
@@ -807,6 +896,7 @@ pub fn run(mut args: Args) -> Result<ExitCode, String> {
         coils: args.flag("--coils"),
         seconds: args.number("--seconds")?,
         beside: command.is_some(),
+        trace: args.flag("--trace"),
     };
     args.finish()?;
     if command.is_some() && (options.seconds.is_some() || options.from_stdin) {
@@ -825,6 +915,9 @@ pub fn run(mut args: Args) -> Result<ExitCode, String> {
     }
     if options.presses == ByPresses::Only && options.dry {
         return Err("--presses goes by the buttons of a controller, and --dry-run has none".to_string());
+    }
+    if options.trace && options.dry {
+        return Err("--trace goes into the journal, and --dry-run keeps none".to_string());
     }
     if options.coils && !options.dry {
         return Err("--coils shows a controller that is not there, so it needs --dry-run".to_string());
@@ -852,16 +945,23 @@ fn listen(options: &Options, gain: f32, ward: Option<&mut Ward>) -> Result<(), S
         None
     } else {
         let recorder = Recorder::start(&hearing)?;
-        options.say(if options.beside {
-            "listening to what this computer plays for as long as the command runs. Nothing is kept or sent anywhere."
+        // With `--trace` numbers about the sound are kept, and it says so further down.
+        let kept =
+            if options.trace { "Nothing is sent anywhere." } else { "Nothing is kept or sent anywhere." };
+        options.say(&if options.beside {
+            format!("listening to what this computer plays for as long as the command runs. {kept}")
         } else {
-            "listening to what this computer plays. Nothing is kept or sent anywhere. Ctrl+C ends it."
+            format!("listening to what this computer plays. {kept} Ctrl+C ends it.")
         });
         Some(recorder)
     };
     let mut journal = if options.dry { Journal::off() } else { Journal::create("listen") };
     if let Some(path) = journal.path() {
         options.say(&format!("journal: {}", path.display()));
+        if options.trace {
+            options.say(TRACING);
+            journal.note("trace", TRACING);
+        }
     }
     let mut open = || -> Result<Box<dyn Rig>, String> {
         if options.dry {
@@ -906,10 +1006,10 @@ fn follow(
         let now = Instant::now();
         let seconds = now.duration_since(last).as_secs_f32();
         last = now;
-        let (strengths, loudest, arrived, ended) = {
+        let (strengths, loudest, arrived, heard, ended) = {
             let mut hearing = locked(hearing);
             let (strengths, loudest, arrived) = hearing.take(now);
-            (strengths, loudest, arrived, hearing.ended.clone())
+            (strengths, loudest, arrived, hearing.heard(), hearing.ended.clone())
         };
         if let Some(why) = ended {
             break if options.from_stdin { Ok(()) } else { Err(format!("{RECORDER} stopped: {why}")) };
@@ -957,6 +1057,10 @@ fn follow(
                     active.let_go(hearing);
                     session = None;
                     looked = Some(Instant::now());
+                } else if options.trace
+                    && let Some(line) = active.traced(loudest, heard.0, heard.1, strengths)
+                {
+                    journal.values("tick", &line);
                 }
             }
             None => nap(TICK),
@@ -1008,8 +1112,6 @@ mod tests {
     use std::cell::RefCell;
     use std::f32::consts::TAU;
     use std::rc::Rc;
-
-    use haptic_signal::Touch;
 
     use super::*;
 
@@ -1347,6 +1449,121 @@ mod tests {
     }
 
     #[test]
+    fn a_trace_tells_what_was_heard_pressed_and_told() {
+        let value = |line: &[(&'static str, f32)], key: &str| {
+            line.iter().find(|(name, _)| *name == key).map(|(_, value)| *value)
+        };
+        let heard = Heard { low: 0.5, low_kept: 0.05, high: 0.1, high_kept: 0.0 };
+
+        // A controller whose buttons are not looked at, and that cannot tell about a game.
+        let mut bench = Bench::new(six(), false, None);
+        assert_eq!(bench.session.traced(0.0, Heard::default(), 0.0, [0.0; 4]), None, "before anything");
+        bench.tick([0.0; 4]).unwrap();
+        assert_eq!(bench.session.traced(0.0, Heard::default(), 0.0, [0.0; 4]), None, "silence");
+        assert_eq!(bench.session.traced(TRACE_FROM / 2.0, heard, 0.0, [0.0; 4]), None, "too soft");
+        let line = bench.session.traced(0.5, heard, 0.25, [0.0; 4]).expect("a sound that nothing came of");
+        let keys: Vec<&str> = line.iter().map(|(name, _)| *name).collect();
+        assert_eq!(
+            keys,
+            [
+                "loud",
+                "low",
+                "low-kept",
+                "high",
+                "high-kept",
+                "music",
+                "signal-left-grip",
+                "signal-right-grip",
+                "signal-left-trigger",
+                "signal-right-trigger",
+                "left-grip",
+                "right-grip",
+                "left-trigger",
+                "right-trigger"
+            ]
+        );
+        let numbers: Vec<f32> = line.iter().take(6).map(|(_, value)| *value).collect();
+        assert_eq!(numbers, [-6.0, -6.0, -26.0, -20.0, -99.0, 25.0]);
+        // The motors still run after the sound: that is worth a line too.
+        bench.tick([1.0, 0.0, 0.0, 0.0]).unwrap();
+        let line = bench.session.traced(0.0, Heard::default(), 0.0, [1.0, 0.0, 0.0, 0.0]).unwrap();
+        assert_eq!(value(&line, "signal-left-grip"), Some(100.0));
+        assert_eq!(value(&line, "left-grip"), Some(80.0));
+        assert_eq!(value(&line, "right-grip"), Some(0.0));
+        // Once it can tell about a game, the line says whether one vibrates.
+        *bench.game.borrow_mut() = Some([false; 4]);
+        bench.tick([1.0, 0.0, 0.0, 0.0]).unwrap();
+        assert_eq!(value(&bench.session.traced(0.5, heard, 0.0, [0.0; 4]).unwrap(), "game"), Some(0.0));
+        *bench.game.borrow_mut() = Some([true, true, false, false]);
+        bench.tick([1.0, 0.0, 0.0, 0.0]).unwrap();
+        assert_eq!(value(&bench.session.traced(0.5, heard, 0.0, [0.0; 4]).unwrap(), "game"), Some(1.0));
+
+        // A controller whose buttons are looked at: a press, and what it left of the signal.
+        let pressed = Rc::new(RefCell::new(false));
+        let hearing = Mutex::new(Hearing::new(0.0, 0, true));
+        let rig = Fake { pressed: Some(Rc::clone(&pressed)), ..fake(six()) };
+        let asked = Options { presses: ByPresses::Stronger, ..options(None) };
+        let mut now = Instant::now();
+        let mut session = Session::start(Box::new(rig), &asked, &hearing, now).unwrap();
+        let mut tick = |session: &mut Session| {
+            now += TICK;
+            session.tick(&hearing, [1.0, 1.0, 0.0, 0.0], TICK.as_secs_f32(), now, now).unwrap();
+            session.traced(0.5, heard, 0.0, [1.0, 1.0, 0.0, 0.0]).unwrap()
+        };
+        let before = tick(&mut session);
+        assert_eq!(
+            [value(&before, "pressed"), value(&before, "busy"), value(&before, "answer")],
+            [Some(0.0), Some(1.0), Some(40.0)]
+        );
+        *pressed.borrow_mut() = true;
+        let after = tick(&mut session);
+        assert_eq!([value(&after, "pressed"), value(&after, "answer")], [Some(1.0), Some(100.0)]);
+        assert_eq!(value(&after, "left-grip"), Some(80.0));
+        // The report counts the presses, and starts over.
+        assert!(session.report(&hearing).contains("; presses: 1"), "{}", session.summary(&hearing));
+        assert!(session.report(&hearing).contains("; presses: 0"));
+        assert!(session.summary(&hearing).contains("; presses: 1"));
+        // A silent moment with a finger on a button is still a line: it tells who played.
+        now += TICK;
+        session.tick(&hearing, [0.0; 4], TICK.as_secs_f32(), now, now).unwrap();
+        assert!(session.traced(0.0, Heard::default(), 0.0, [0.0; 4]).is_some());
+    }
+
+    #[test]
+    fn every_tick_is_noted_only_when_asked() {
+        let dir = std::env::temp_dir().join(format!("pad-haptics-trace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ticks = |trace: bool, name: &str| -> Vec<String> {
+            let path = dir.join(name);
+            let hearing = Arc::new(Mutex::new(Hearing::new(0.0, 0, true)));
+            locked(&hearing).feed(&bytes_of(&low_tone(0.2)), Instant::now());
+            let mut open = || -> Result<Box<dyn Rig>, String> {
+                let ending = Arc::clone(&hearing);
+                let on_poll = Box::new(move || locked(&ending).ended = Some("over".to_string()));
+                Ok(Box::new(Fake { on_poll: Some(on_poll), ..fake(six()) }))
+            };
+            let mut journal = Journal::at(&path);
+            let asked = Options { trace, ..options(None) };
+            assert_eq!(follow(&hearing, &asked, &mut journal, &mut open, None), Ok(()));
+            drop(journal);
+            let record = std::fs::read_to_string(&path).unwrap();
+            record.lines().filter(|line| line.contains("\"kind\":\"values\"")).map(str::to_string).collect()
+        };
+        assert_eq!(ticks(false, "plain.jsonl"), Vec::<String>::new());
+        let noted = ticks(true, "traced.jsonl");
+        assert_eq!(noted.len(), 1, "{noted:?}");
+        // Half of full scale at 60 Hz: loud, all of it low, and the grips are told.
+        assert!(
+            noted[0].contains("\"name\":\"tick\",\"loud\":-6,\"low\":-6,\"low-kept\":-6,"),
+            "{}",
+            noted[0]
+        );
+        assert!(noted[0].contains("\"signal-left-grip\":100,"), "{}", noted[0]);
+        assert!(noted[0].contains("\"left-grip\":80,\"right-grip\":80,"), "{}", noted[0]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_failure_switches_the_motors_off() {
         let mut bench = Bench::new(six(), false, None);
         bench.tick([1.0; 4]).unwrap();
@@ -1374,6 +1591,7 @@ mod tests {
             coils: false,
             seconds,
             beside: false,
+            trace: false,
         }
     }
 
