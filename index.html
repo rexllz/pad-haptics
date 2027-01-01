@@ -27,7 +27,7 @@
 <a class="skip" href="#main">Skip to the content</a>
 <header>
   <a class="brand" href="index.html"><img src="logo.svg" alt="" width="40" height="40">pad-haptics</a>
-  <nav><a href="#feel">What you feel</a><a href="#start">Quick start</a><a href="#motors">Motor test</a><a href="#status">What works</a><a href="#install">Install</a><a href="zh.html" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
+  <nav><a href="#feel">What you feel</a><a href="#start">Quick start</a><a href="#motors">Motor test</a><a href="#model">Model</a><a href="#status">What works</a><a href="#install">Install</a><a href="zh.html" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
 </header>
 <main id="main">
   <div class="hero">
@@ -89,6 +89,8 @@ pad-haptics listen
 pad-haptics listen --no-kinds</code></pre>
       <p>The first command fetches the model and checks it against fixed sums. <code>listen</code> then starts with the line <code>kinds of sound: named by the model</code>. The last command is one run without it.</p>
       <dl>
+      <div><dt>CED-Tiny</dt><dd>By Heinrich Dinkel and others, 2024, Apache License 2.0. 5.5 million parameters, 527 kinds of sound, from fire and rain to laughter.</dd></div>
+      <div><dt>How it listens</dt><dd>About once a second it looks at the last two seconds. It has a say only in whether a lasting sound reaches the grips. Hits, bass and beeps work without it.</dd></div>
       <div><dt>Water, vacuum cleaner</dt><dd>On recordings, they were let through two to three times as long as without the model.</dd></div>
       <div><dt>Music, singing, speech</dt><dd>They got through 1 to 3 percent of the time instead of 9 to 43.</dd></div>
       <div><dt>Laughter and crying</dt><dd>They got through more often than without it.</dd></div>
@@ -96,6 +98,21 @@ pad-haptics listen --no-kinds</code></pre>
       <div><dt>What it keeps</dt><dd>Twelve numbers for the shape of a sound, no audio. A sound it knows is recognized within half a second.</dd></div>
       </dl>
       <p>These numbers come from recordings of ten kinds of effect, of music and of speech. It has not been tuned on games. <a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#naming-kinds-of-sound">What it changes, how to see what it says and how to remove it</a></p>
+    </div>
+  </section>
+
+  <section id="engine">
+    <h2>Written in Rust</h2>
+    <div>
+      <p><code>listen</code> runs beside your game, so it has to stay small.</p>
+      <dl>
+      <div><dt>About 3 percent of one core</dt><dd>With or without the model. Memory is 11 MiB, and 47 with the model.</dd></div>
+      <div><dt>The model without a framework</dt><dd>Its arithmetic is written by hand, about 1,250 lines of Rust with only the standard library. It uses AVX-512 or AVX2 if the processor has them.</dd></div>
+      <div><dt>One outside library</dt><dd><code>libc</code>, to talk to the system. Everything else is part of the project.</dd></div>
+      <div><dt>Safe by construction</dt><dd>Only complete commands from a fixed set of functions reach the controller. No function sends arbitrary bytes, so a mistake elsewhere cannot make one up.</dd></div>
+      <div><dt>New controllers</dt><dd>A controller is judged by what it says about itself, not by its name. The two standard motors work at once. Motors behind a maker’s own channel need a protocol that pad-haptics knows.</dd></div>
+      </dl>
+      <p><a href="https://github.com/rexllz/pad-haptics/blob/main/docs/design.md">How pad-haptics is built</a></p>
     </div>
   </section>
 

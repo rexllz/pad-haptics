@@ -27,7 +27,7 @@
 <a class="skip" href="#main">跳到正文</a>
 <header>
   <a class="brand" href="zh.html"><img src="logo.svg" alt="" width="40" height="40">pad-haptics</a>
-  <nav><a href="#feel">能感觉到什么</a><a href="#start">快速开始</a><a href="#motors">马达测试</a><a href="#status">支持情况</a><a href="#install">安装</a><a href="index.html" lang="en" hreflang="en">English</a><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
+  <nav><a href="#feel">能感觉到什么</a><a href="#start">快速开始</a><a href="#motors">马达测试</a><a href="#model">模型</a><a href="#status">支持情况</a><a href="#install">安装</a><a href="index.html" lang="en" hreflang="en">English</a><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
 </header>
 <main id="main">
   <div class="hero">
@@ -89,6 +89,8 @@ pad-haptics listen
 pad-haptics listen --no-kinds</code></pre>
       <p>第一条命令下载模型，并按固定的校验和检查。之后 <code>listen</code> 启动时会显示 <code>kinds of sound: named by the model</code>。最后一条命令是这一次不用模型。</p>
       <dl>
+      <div><dt>CED-Tiny</dt><dd>作者 Heinrich Dinkel 等人，2024 年，Apache License 2.0。550 万参数，能分辨 527 种声音，从着火、下雨到笑声。</dd></div>
+      <div><dt>怎么听</dt><dd>大约每秒看一次最近两秒的声音。它只参与决定持续的声音能不能传到握把，撞击、低音和滴滴声不靠它。</dd></div>
       <div><dt>倒水、吸尘器</dt><dd>在录音上，被放行的时间是没有模型时的两到三倍。</dd></div>
       <div><dt>音乐、歌声、说话</dt><dd>被误放行的时间从 9%–43% 降到 1%–3%。</dd></div>
       <div><dt>笑声和哭声</dt><dd>被放行的次数比没有模型时多。</dd></div>
@@ -96,6 +98,21 @@ pad-haptics listen --no-kinds</code></pre>
       <div><dt>会记住什么</dt><dd>只记声音形状的十二个数字，不保存声音。听过的声音半秒内就能认出来。</dd></div>
       </dl>
       <p>以上数字来自十类音效、音乐和说话的录音，还没有针对游戏调校。<a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#naming-kinds-of-sound">模型改变什么、怎么看它的判断、怎么删除（英文）</a></p>
+    </div>
+  </section>
+
+  <section id="engine">
+    <h2>用 Rust 写成</h2>
+    <div>
+      <p><code>listen</code> 和游戏一起运行，所以必须够小。</p>
+      <dl>
+      <div><dt>约占一个核心的 3%</dt><dd>用不用模型都一样。内存占用 11 MiB，用模型时 47 MiB。</dd></div>
+      <div><dt>跑模型不用框架</dt><dd>计算部分是手写的，约 1,250 行 Rust，只用标准库。处理器支持 AVX-512 或 AVX2 时会自动用上。</dd></div>
+      <div><dt>只有一个外部库</dt><dd>就是用来和系统打交道的 <code>libc</code>，其余都在项目里。</dd></div>
+      <div><dt>从结构上保证安全</dt><dd>能发给手柄的，只有一组固定函数拼好的完整指令。没有哪个函数能发送任意字节，所以别处出了错，也拼不出危险的指令。</dd></div>
+      <div><dt>新出的手柄</dt><dd>看手柄自己报告的信息，不看型号。两个标准马达直接能用；厂商私有通道后面的马达，要等 pad-haptics 支持那种协议。</dd></div>
+      </dl>
+      <p><a href="https://github.com/rexllz/pad-haptics/blob/main/docs/design.md">pad-haptics 的结构（英文）</a></p>
     </div>
   </section>
 
