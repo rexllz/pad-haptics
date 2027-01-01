@@ -50,6 +50,7 @@
       <div><dt>枪声、撞击和低音</dt><dd>90 Hz 以下的声音给握把，左声道给左边，右声道给右边。突然响起的声音，开头那一下给扳机。只有两个马达的手柄，重的那个负责低音，轻的那个负责突然的声音。</dd></div>
       <div><dt>你自己的操作最明显</dt><dd>按下按键或扳机后三分之一秒内的声音，按全部强度震动，其他声音不到一半。两个人玩时，各自感觉自己的按键。</dd></div>
       <div><dt>着火、下雨、引擎</dt><dd>这些声音没有低频，也没有突然的开头，同样能感觉到，是轻而持续的震动。</dd></div>
+      <div><dt>告警一声一震</dt><dd>食物快烧焦了、血量不多了、时间快到了。均匀的滴滴声从第四声起，每一声都是握把上的一下轻击，音乐比它响也一样。</dd></div>
       <div><dt>音乐不震</dt><dd>音乐会重复，认出来以后就不再跟着震。需要几秒到几分钟，有些音乐一直认不出来。</dd></div>
       <div><dt>音量不影响手感</dt><dd>以最近最响的一刻为满格，所以游戏音量开大开小，震动都一样。</dd></div>
       <div><dt>游戏自己的震动优先</dt><dd>游戏在震某个马达时，声音信号不碰它，中间的短暂停顿也会等。游戏没用到的位置才由声音补上。</dd></div>
@@ -82,15 +83,19 @@ pad-haptics listen --kernel --max 30</code></pre>
   <section id="model">
     <h2>识别声音的模型</h2>
     <div>
-      <p>可选，实验性。没有它，pad-haptics 分不清倒水声和镲片。<code>./install.sh --model</code> 会加上一个小模型，在你自己的处理器上识别听到的声音。</p>
+      <p>可选，实验性。没有它，pad-haptics 分不清倒水声和镲片。一个小模型会在你自己的处理器上识别听到的声音。安装一次，之后 <code>listen</code> 会自动使用。</p>
+      <pre><code>./install.sh --user-only --model
+pad-haptics listen
+pad-haptics listen --no-kinds</code></pre>
+      <p>第一条命令下载模型，并按固定的校验和检查。之后 <code>listen</code> 启动时会显示 <code>kinds of sound: named by the model</code>。最后一条命令是这一次不用模型。</p>
       <dl>
       <div><dt>倒水、吸尘器</dt><dd>在录音上，被放行的时间是没有模型时的两到三倍。</dd></div>
       <div><dt>音乐、歌声、说话</dt><dd>被误放行的时间从 9%–43% 降到 1%–3%。</dd></div>
       <div><dt>笑声和哭声</dt><dd>被放行的次数比没有模型时多。</dd></div>
-      <div><dt>代价</dt><dd>下载 22 MB；大约每秒运行一次，单核耗时几毫秒。</dd></div>
+      <div><dt>代价</dt><dd>下载 22 MB，占用 36 MiB 内存；大约每秒运行一次，单核耗时 3.4 毫秒。</dd></div>
       <div><dt>会记住什么</dt><dd>只记声音形状的十二个数字，不保存声音。听过的声音半秒内就能认出来。</dd></div>
       </dl>
-      <p>以上数字来自十类音效、音乐和说话的录音，还没有针对游戏调校。<a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#naming-kinds-of-sound">保存了什么、怎么关闭（英文）</a></p>
+      <p>以上数字来自十类音效、音乐和说话的录音，还没有针对游戏调校。<a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#naming-kinds-of-sound">模型改变什么、怎么看它的判断、怎么删除（英文）</a></p>
     </div>
   </section>
 
@@ -101,6 +106,7 @@ pad-haptics listen --kernel --max 30</code></pre>
         <tr><th scope="row">发现手柄、驱动自带的两个马达</th><td>支持</td></tr>
         <tr><th scope="row">跟着声音震动</th><td>支持，用的是这两个马达</td></tr>
         <tr><th scope="row">排除音乐</th><td>支持会重复的音乐，最多需要几分钟识别</td></tr>
+        <tr><th scope="row">告警、警报、计时器的滴滴声</th><td>支持，从均匀的第四声开始</td></tr>
         <tr><th scope="row">着火、下雨、引擎等持续的噪声</th><td>支持明显是噪声的声音，震动较轻</td></tr>
         <tr><th scope="row">用本地模型识别声音种类</th><td>实验性</td></tr>
         <tr><th scope="row">扳机里的马达（厂商私有通道）</th><td>支持带四马达通道的手柄</td></tr>
