@@ -27,13 +27,14 @@
 <a class="skip" href="#main">跳到正文</a>
 <header>
   <a class="brand" href="zh.html"><img src="logo.svg" alt="" width="40" height="40">pad-haptics</a>
-  <nav><a href="#feel">能感觉到什么</a><a href="#start">快速开始</a><a href="#motors">马达测试</a><a href="#model">模型</a><a href="#status">支持情况</a><a href="#install">安装</a><a href="index.html" lang="en" hreflang="en">English</a><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
+  <nav><a href="#feel">能感觉到什么</a><a href="#start">快速开始</a><a href="#motors">马达测试</a><a href="#model">模型</a><a href="#engine">速度</a><a href="#status">支持情况</a><a href="#install">安装</a><a href="index.html" lang="en" hreflang="en">English</a><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
 </header>
 <main id="main">
   <div class="hero">
     <h1>在 Linux 上把游戏声音变成手柄震动</h1>
     <p class="slogan">游戏没做的震动，也能感觉到。</p>
     <p>pad-haptics 把游戏声音变成手柄震动。没有震动的游戏能用，游戏用不到的马达也能用上。游戏自己在控制马达时，以游戏的震动为准。能用哪些马达，要看手柄。</p>
+    <p>全部在你自己的电脑上运行。声音到达后约 45 毫秒就变成给马达的指令，还可以加一个本地模型来识别声音。</p>
     <p class="links"><a class="button" href="#start">开始使用</a><a href="#status">支持情况</a><a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md">使用指南（英文）</a></p>
   </div>
   <fieldset>
@@ -49,11 +50,13 @@
     <dl>
       <div><dt>枪声、撞击和低音</dt><dd>90 Hz 以下的声音给握把，左声道给左边，右声道给右边。突然响起的声音，开头那一下给扳机。只有两个马达的手柄，重的那个负责低音，轻的那个负责突然的声音。</dd></div>
       <div><dt>你自己的操作最明显</dt><dd>按下按键或扳机后三分之一秒内的声音，按全部强度震动，其他声音不到一半。两个人玩时，各自感觉自己的按键。</dd></div>
+      <div><dt>跟得上声音</dt><dd>每秒给马达发 20 次指令。在程序内部，声音变成指令大约要 45 毫秒，最多 72 毫秒。</dd></div>
       <div><dt>着火、下雨、引擎</dt><dd>这些声音没有低频，也没有突然的开头，同样能感觉到，是轻而持续的震动。</dd></div>
       <div><dt>告警一声一震</dt><dd>食物快烧焦了、血量不多了、时间快到了。均匀的滴滴声从第四声起，每一声都是握把上的一下轻击，音乐比它响也一样。</dd></div>
       <div><dt>音乐不震</dt><dd>音乐会重复，认出来以后就不再跟着震。需要几秒到几分钟，有些音乐一直认不出来。</dd></div>
       <div><dt>音量不影响手感</dt><dd>以最近最响的一刻为满格，所以游戏音量开大开小，震动都一样。</dd></div>
       <div><dt>游戏自己的震动优先</dt><dd>游戏在震某个马达时，声音信号不碰它，中间的短暂停顿也会等。游戏没用到的位置才由声音补上。</dd></div>
+      <div><dt>扳机按住才震</dt><dd>手柄能报告扳机位置时，扳机里的马达只在按住那个扳机时震动，否则由同一侧的握把代替。</dd></div>
       <div><dt>没人碰就停</dt><dd>手柄四秒没有操作，比如在菜单里或看剧情时，就停止震动。</dd></div>
     </dl>
   </section>
@@ -89,12 +92,14 @@ pad-haptics listen
 pad-haptics listen --no-kinds</code></pre>
       <p>第一条命令下载模型，并按固定的校验和检查。之后 <code>listen</code> 启动时会显示 <code>kinds of sound: named by the model</code>。最后一条命令是这一次不用模型。</p>
       <dl>
+      <div><dt>在你自己的处理器上</dt><dd>不需要显卡，不需要账号，下载一次之后不需要网络。声音不会被保存，也不会被发送。</dd></div>
+      <div><dt>不增加延迟</dt><dd>模型在自己的线程上运行，和信号并行。用不用模型，声音到达马达一样快。</dd></div>
       <div><dt>CED-Tiny</dt><dd>作者 Heinrich Dinkel 等人，2024 年，Apache License 2.0。550 万参数，能分辨 527 种声音，从着火、下雨到笑声。</dd></div>
       <div><dt>怎么听</dt><dd>大约每秒看一次最近两秒的声音。它只参与决定持续的声音能不能传到握把，撞击、低音和滴滴声不靠它。</dd></div>
       <div><dt>倒水、吸尘器</dt><dd>在录音上，被放行的时间是没有模型时的两到三倍。</dd></div>
       <div><dt>音乐、歌声、说话</dt><dd>被误放行的时间从 9%–43% 降到 1%–3%。</dd></div>
       <div><dt>笑声和哭声</dt><dd>被放行的次数比没有模型时多。</dd></div>
-      <div><dt>代价</dt><dd>下载 22 MB，占用 36 MiB 内存；大约每秒运行一次，单核耗时 3.4 毫秒。</dd></div>
+      <div><dt>代价</dt><dd>下载 22 MB，占用 36 MiB 内存；大约每秒运行一次，单核耗时 3.4 毫秒，相当于这个核心的千分之三。加载模型需要 19 毫秒。</dd></div>
       <div><dt>会记住什么</dt><dd>只记声音形状的十二个数字，不保存声音。听过的声音半秒内就能认出来。</dd></div>
       </dl>
       <p>以上数字来自十类音效、音乐和说话的录音，还没有针对游戏调校。<a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#naming-kinds-of-sound">模型改变什么、怎么看它的判断、怎么删除（英文）</a></p>
@@ -104,16 +109,43 @@ pad-haptics listen --no-kinds</code></pre>
   <section id="engine">
     <h2>用 Rust 写成</h2>
     <div>
-      <p><code>listen</code> 和游戏一起运行，所以必须够小。</p>
+      <p><code>listen</code> 和游戏一起运行，所以必须够快、够小。</p>
       <dl>
+      <div><dt>声音到指令约 45 毫秒</dt><dd>在程序内部用 120 个合成的声音测量：最少约 20 毫秒，最多 72 毫秒，用不用模型都一样。其中 20 毫秒是为了分辨音乐而提前看的一小段，其余是等下一次发指令（每秒 20 次）。声音服务和手柄的连接还有各自的延迟。</dd></div>
+      <div><dt>程序只有 1.2 MiB</dt><dd>一个文件，整体编译并做了链接时优化。<code>probe</code> 大约一毫秒就返回。</dd></div>
       <div><dt>约占一个核心的 3%</dt><dd>用不用模型都一样。内存占用 11 MiB，用模型时 47 MiB。</dd></div>
-      <div><dt>跑模型不用框架</dt><dd>计算部分是手写的，约 1,250 行 Rust，只用标准库。处理器支持 AVX-512 或 AVX2 时会自动用上。</dd></div>
+      <div><dt>跑模型不用框架</dt><dd>计算部分是手写的，约 1,250 行 Rust，只用标准库。处理器支持 AVX-512 或 AVX2 时会自动用上，启动时选定。看一次两秒的声音用了 3.41 毫秒，通用的推理库跑同一个模型是 3.38 毫秒。</dd></div>
       <div><dt>只有一个外部库</dt><dd>就是用来和系统打交道的 <code>libc</code>，其余都在项目里。</dd></div>
+      <div><dt>不接手柄也能测试</dt><dd>信号和协议部分不做任何输入输出，所以每条规则都能单独测试：共 409 个测试，其中有几分钟合成的音乐和告警。</dd></div>
       <div><dt>从结构上保证安全</dt><dd>能发给手柄的，只有一组固定函数拼好的完整指令。没有哪个函数能发送任意字节，所以别处出了错，也拼不出危险的指令。</dd></div>
       <div><dt>新出的手柄</dt><dd>看手柄自己报告的信息，不看型号。两个标准马达直接能用；厂商私有通道后面的马达，要等 pad-haptics 支持那种协议。</dd></div>
       </dl>
+    </div>
+  </section>
+
+  <section id="built">
+    <h2>一套信号，适配各种马达</h2>
+    <div>
+      <p>没有哪一部分是为某一款手柄调的。声音先变成一套信号，每个手柄从里面取自己的马达能表现的部分。</p>
+      <dl>
+      <div><dt>1. 声音</dt><dd>电脑正在播放的声音，从声音服务取得，从不使用麦克风。</dd></div>
+      <div><dt>2. 信号</dt><dd>四个位置各一条波形：两个握把、两个扳机。这一部分完全不知道手柄是什么。</dd></div>
+      <div><dt>3. 让路</dt><dd>游戏自己在震的位置，留给游戏。</dd></div>
+      <div><dt>4. 送达</dt><dd>转子马达得到的是强度，线圈直接播放波形。只有两个马达的手柄，四个位置合并成两个。</dd></div>
+      <div><dt>5. 厂商通道</dt><dd>唯一和厂商有关的部分。每种协议是一个独立的小模块，每条指令对应一个带类型的函数。</dd></div>
+      </dl>
       <p><a href="https://github.com/rexllz/pad-haptics/blob/main/docs/design.md">pad-haptics 的结构（英文）</a></p>
     </div>
+  </section>
+
+  <section id="more">
+    <h2>程序里还有</h2>
+    <dl>
+      <div><dt>软件里的手柄</dt><dd><code>stand-in</code> 是一个虚拟手柄，属于游戏会精细驱动的那一类。游戏发给它的震动和扳机效果，会在你手柄现有的马达上播放。实验性。<a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#a-virtual-controller">用法（英文）</a></dd></div>
+      <div><dt>线圈</dt><dd>手柄里装的是线圈而不是转子马达时，线圈直接播放波形，通过手柄自带的声卡，或者通过它的通道传输。实验性。</dd></div>
+      <div><dt>读取手柄信息</dt><dd><code>channel info</code>、<code>profile</code> 和 <code>watch</code> 显示固件、电量、设置、摇杆和扳机，用于通道已知的手柄。只读，不写入。</dd></div>
+      <div><dt>用命令检查</dt><dd><code>rumble</code> 驱动两个标准马达；<code>channel verify</code> 先读取全部信息，再逐个驱动每个马达。</dd></div>
+    </dl>
   </section>
 
   <section id="status">
@@ -141,6 +173,9 @@ pad-haptics listen --no-kinds</code></pre>
       <div><dt><code>listen --presses</code></dt><dd>只震你按键之后马上响起的声音。</dd></div>
       <div><dt><code>listen --delay 150</code></dt><dd>晚 150 毫秒再震，适合声音有延迟的蓝牙耳机。</dd></div>
       <div><dt><code>listen --leave triggers</code></dt><dd>不补扳机，也可以写握把或某一个位置。</dd></div>
+      <div><dt><code>listen --gain 6</code></dt><dd>把声音当作比实际响 6 dB。</dd></div>
+      <div><dt><code>listen --kernel</code></dt><dd>只用两个标准马达，即使手柄有更多。</dd></div>
+      <div><dt><code>listen --both</code></dt><dd>不给游戏让路：两边一起震。</dd></div>
       <div><dt><code>listen --max 60</code></dt><dd>所有马达最高 60%，默认是 80%。</dd></div>
       <div><dt><code>listen --dry-run</code></dt><dd>不接手柄，只显示会发给马达的强度。</dd></div>
       <div><dt><code>listen --trace</code></dt><dd>把每一刻的数值记下来，用来查某个声音为什么没震。</dd></div>

@@ -119,6 +119,47 @@ through more often than without it. It is experimental: it has been measured on 
 not tuned on games. [The guide](docs/guide.md#naming-kinds-of-sound) has every step: what
 the model changes, how to see what it says, what is stored and how to remove it.
 
+## Quick, local and small
+
+`listen` runs beside your game, so it was built to be quick and to stay out of the way.
+
+| | Measured |
+|---|---|
+| From a sound to the command for the motors, inside the program | About 45 ms, 72 at the most, with the model or without |
+| Processor and memory | About 3 percent of one core. 11 MiB, and 47 with the model |
+| The model, one look at two seconds of sound | 3.4 ms on one core, about once a second |
+| The program | One file of 1.2 MiB. `probe` answers in about a millisecond |
+| Libraries from outside | One, `libc` |
+| Tests | 409, none of which needs a controller |
+
+- **Local.** Sound is taken from the sound server, never from a microphone, and never stored
+  or sent. The model runs on your processor: no graphics card, no account, and no network
+  after its one download. It runs on a thread of its own, so it adds no delay.
+- **Written out in Rust.** The model's arithmetic is part of the project, not a framework.
+  It picks AVX-512, AVX2 or plain code when it starts, and a look took 3.41 ms against
+  3.38 ms for a general inference library running the same model.
+- **One signal for every kind of motor.** Sound becomes a waveform for each of four places,
+  two grips and two triggers, by a part that knows no controller. A motor that turns is
+  told how strong, a coil plays the waveform itself, and two motors get the four places
+  folded into two. Only a maker's own channel is specific, and each is a small crate with a
+  typed function for every command.
+
+[How it is built, and how these were measured](docs/design.md#time-and-size).
+
+## Also in the program
+
+- `stand-in`: a controller in software, of a kind that games drive in detail. What a game
+  asks of it, its rumble and what each trigger is to do, is played on the motors your
+  controller has. Experimental. [How to use it](docs/guide.md#a-virtual-controller).
+- Coils: where a controller has coils in place of motors, they play the waveform itself,
+  through the controller's own sound card or as a stream over its channel. Experimental.
+- `channel info`, `profile` and `watch`: firmware, battery, settings, sticks and triggers of
+  a controller with a known channel. They only read.
+- `rumble` runs the two standard motors from the command line, and `channel verify` reads
+  everything and then runs each motor by itself.
+- `listen` has options for music, presses, a delay for Bluetooth headphones, strength and
+  places to leave alone. [All of them](docs/guide.md#vibration-from-sound).
+
 ## Install or remove
 
 The Cargo installation above is enough for the two standard motors. For motors behind a

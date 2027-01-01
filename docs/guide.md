@@ -209,6 +209,10 @@ What to expect:
   minutes when it gets quieter. `--max` and `--gain` change how strong it feels.
 - A trigger motor only speaks while its trigger is held, when the controller reports that.
   Otherwise the grip on that side takes its part.
+- The motors are told twenty times a second. Inside the program a sound takes about 45 ms to
+  become a command, 72 at the most, with the model or without
+  ([how that was measured](design.md#time-and-size)). When the sound itself is heard late,
+  as over Bluetooth headphones, `--delay` moves the vibration back to it.
 - What a game does through the kernel can be watched, and that is what "a game comes first"
   goes by. A game or Steam that writes to a controller's raw channel itself cannot be
   watched.

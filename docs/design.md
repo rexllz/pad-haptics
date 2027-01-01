@@ -57,6 +57,31 @@ These are enforced by the structure of the code, not by care.
 The tests run every procedure against a simulated controller, and each of these rules has a
 test that fails when the rule is taken out.
 
+## Time and size
+
+`listen` runs beside a game, so what it costs was measured. The numbers are from one desktop
+processor with AVX-512, and each can be repeated with the commands named.
+
+| What | Result | How it was measured |
+|---|---|---|
+| From a sound to the command for the motors | Median 41 to 47 ms, least 20, most 72 | `listen --stdin --dry-run` was fed sound in real time in pieces of 10 ms, with a sound of 200 ms at moments that are not in step with its turns. The time is from handing over the first piece of a sound to the line that says what the motors get. Six runs of 40 sounds, three with the model and three with `--no-kinds`, which did not differ |
+| The same with `--music` | Median 35 to 40 ms, most 60 | As above. Nothing is held back to tell music from the rest |
+| Processor and memory of `listen` | About 3 percent of one core. 11 MiB, and 47 with the model | 20 seconds of made sound through `listen --stdin --dry-run`, processor time and the largest memory of the process |
+| One look of the model at two seconds of sound | 3.41 ms on one thread, against 3.38 ms for a general inference library on the published ONNX file of the same model | 21 runs of each in turn, medians |
+| Opening the model | 19 ms | The same way |
+| The program | 1.2 MiB. `pad-haptics probe` answers in 1.2 ms | The installed file, and 21 runs |
+
+Where the time from sound to command goes: the signal is held back 10 ms to bring it to one
+level and 10 ms more to know what is new in it before it is felt, and the motors are told
+every 50 ms, so a sound waits 25 ms on average for its turn. The model is asked on a thread
+of its own and is never waited for. Not in these numbers: the sound server that hands the
+sound over, and the controller's link.
+
+What keeps it small: one crate from outside; release builds as one unit with link-time
+optimisation; the model's tables multiplied with the widest registers the processor has,
+chosen when the program starts; and a signal path that does no input or output, which is
+also why its 409 tests need no controller.
+
 ## Layout
 
 | Crate | What it is |
