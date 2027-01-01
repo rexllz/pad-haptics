@@ -27,13 +27,14 @@
 <a class="skip" href="#main">Skip to the content</a>
 <header>
   <a class="brand" href="index.html"><img src="logo.svg" alt="" width="40" height="40">pad-haptics</a>
-  <nav><a href="#feel">What you feel</a><a href="#start">Quick start</a><a href="#motors">Motor test</a><a href="#model">Model</a><a href="#status">What works</a><a href="#install">Install</a><a href="zh.html" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
+  <nav><a href="#feel">What you feel</a><a href="#start">Quick start</a><a href="#motors">Motor test</a><a href="#model">Model</a><a href="#engine">Speed</a><a href="#status">What works</a><a href="#install">Install</a><a href="zh.html" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
 </header>
 <main id="main">
   <div class="hero">
     <h1>Turn game sound into controller vibration on Linux</h1>
     <p class="slogan">Feel what the game leaves out.</p>
     <p>pad-haptics turns game audio into vibration for supported controllers, for games without rumble and for motors a game does not reach. When a game drives a motor itself, its own signal takes priority.</p>
+    <p>Everything runs on your computer. A sound is a command to the motors about 45&nbsp;ms after it arrives, and an optional local model names what it hears.</p>
     <p class="links"><a class="button" href="#start">Get started</a><a href="#status">Device status</a><a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md">Read the guide</a></p>
   </div>
   <fieldset>
@@ -49,11 +50,13 @@
     <dl>
       <div><dt>Shots, hits and deep sounds</dt><dd>Everything below 90 Hz goes to the grips, left to left and right to right. The first moment of a sudden sound goes to the triggers. On a controller with two motors, the heavy one takes the deep sounds and the light one the sudden ones.</dd></div>
       <div><dt>What you do, most of all</dt><dd>A sound within a third of a second after you press a button or trigger has its full strength. Other sounds have less than half. With two players, each feels their own presses.</dd></div>
+      <div><dt>In step with the sound</dt><dd>The motors are told twenty times a second. Inside the program a sound takes about 45 ms to become a command, and 72 ms at the most.</dd></div>
       <div><dt>Fire, rain and engines</dt><dd>You feel them as a soft, steady rumble, although they have no low end and no sudden start.</dd></div>
       <div><dt>Warnings, beep by beep</dt><dd>Food about to burn, little health, a clock that runs out. A row of even beeps is a tap in the grips at every beep from the fourth on, also when the music is louder.</dd></div>
       <div><dt>Not the music</dt><dd>Music is recognized by its repetition and then left out. That takes from a few seconds to a few minutes, and some music never is recognized.</dd></div>
       <div><dt>The same at any volume</dt><dd>The loudest moment lately counts as full scale. A game feels the same however loud you set it.</dd></div>
       <div><dt>The game’s own rumble first</dt><dd>While a game vibrates a motor itself, the audio signal leaves it alone and waits through short gaps in native rumble. It fills the places the game does not use.</dd></div>
+      <div><dt>Triggers while you hold them</dt><dd>A motor in a trigger vibrates while that trigger is held, where the controller reports it. Otherwise the grip of that side takes its part.</dd></div>
       <div><dt>Nothing while you are away</dt><dd>When a controller is not touched for four seconds, in a menu or during a story, it stops vibrating.</dd></div>
     </dl>
   </section>
@@ -89,12 +92,14 @@ pad-haptics listen
 pad-haptics listen --no-kinds</code></pre>
       <p>The first command fetches the model and checks it against fixed sums. <code>listen</code> then starts with the line <code>kinds of sound: named by the model</code>. The last command is one run without it.</p>
       <dl>
+      <div><dt>On your own processor</dt><dd>No graphics card and no account, and after the one download no network. The sound is never stored and never sent.</dd></div>
+      <div><dt>No delay from it</dt><dd>It runs on a thread of its own, beside the signal. A sound reaches the motors as fast with the model as without it.</dd></div>
       <div><dt>CED-Tiny</dt><dd>By Heinrich Dinkel and others, 2024, Apache License 2.0. 5.5 million parameters, 527 kinds of sound, from fire and rain to laughter.</dd></div>
       <div><dt>How it listens</dt><dd>About once a second it looks at the last two seconds. It has a say only in whether a lasting sound reaches the grips. Hits, bass and beeps work without it.</dd></div>
       <div><dt>Water, vacuum cleaner</dt><dd>On recordings, they were let through two to three times as long as without the model.</dd></div>
       <div><dt>Music, singing, speech</dt><dd>They got through 1 to 3 percent of the time instead of 9 to 43.</dd></div>
       <div><dt>Laughter and crying</dt><dd>They got through more often than without it.</dd></div>
-      <div><dt>What it costs</dt><dd>A 22 MB download, 36 MiB of memory, and 3.4 ms on one core about once a second.</dd></div>
+      <div><dt>What it costs</dt><dd>A 22 MB download, 36 MiB of memory, and 3.4 ms on one core about once a second, which is a third of a percent of that core. Opening it takes 19 ms.</dd></div>
       <div><dt>What it keeps</dt><dd>Twelve numbers for the shape of a sound, no audio. A sound it knows is recognized within half a second.</dd></div>
       </dl>
       <p>These numbers come from recordings of ten kinds of effect, of music and of speech. It has not been tuned on games. <a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#naming-kinds-of-sound">What it changes, how to see what it says and how to remove it</a></p>
@@ -104,16 +109,43 @@ pad-haptics listen --no-kinds</code></pre>
   <section id="engine">
     <h2>Written in Rust</h2>
     <div>
-      <p><code>listen</code> runs beside your game, so it has to stay small.</p>
+      <p><code>listen</code> runs beside your game, so it has to be quick and stay small.</p>
       <dl>
+      <div><dt>About 45 ms from sound to command</dt><dd>Measured inside the program on 120 made sounds: about 20 ms at the least, 72 at the most, the same with the model and without. 20 ms of it is the look ahead that tells music from the rest, and the rest is the wait for the next of twenty turns a second. The sound server and the controller’s link add their own.</dd></div>
+      <div><dt>A program of 1.2 MiB</dt><dd>One file, built as one unit with link-time optimisation. <code>probe</code> answers in about a millisecond.</dd></div>
       <div><dt>About 3 percent of one core</dt><dd>With or without the model. Memory is 11 MiB, and 47 with the model.</dd></div>
-      <div><dt>The model without a framework</dt><dd>Its arithmetic is written by hand, about 1,250 lines of Rust with only the standard library. It uses AVX-512 or AVX2 if the processor has them.</dd></div>
+      <div><dt>The model without a framework</dt><dd>Its arithmetic is written by hand, about 1,250 lines of Rust with only the standard library. It uses AVX-512 or AVX2 if the processor has them, chosen when it starts. A look at two seconds of sound took 3.41 ms, against 3.38 ms for a general inference library running the same model.</dd></div>
       <div><dt>One outside library</dt><dd><code>libc</code>, to talk to the system. Everything else is part of the project.</dd></div>
+      <div><dt>Tested without a controller</dt><dd>The signal and the protocols do no input or output, so every rule is tested on its own: 409 tests, among them minutes of made music and alarms.</dd></div>
       <div><dt>Safe by construction</dt><dd>Only complete commands from a fixed set of functions reach the controller. No function sends arbitrary bytes, so a mistake elsewhere cannot make one up.</dd></div>
       <div><dt>New controllers</dt><dd>A controller is judged by what it says about itself, not by its name. The two standard motors work at once. Motors behind a maker’s own channel need a protocol that pad-haptics knows.</dd></div>
       </dl>
+    </div>
+  </section>
+
+  <section id="built">
+    <h2>One signal for every kind of motor</h2>
+    <div>
+      <p>Nothing is tuned for one controller. The sound becomes one signal, and each controller takes from it what its motors can show.</p>
+      <dl>
+      <div><dt>1. The sound</dt><dd>What the computer plays, taken from the sound server. Never a microphone.</dd></div>
+      <div><dt>2. The signal</dt><dd>A waveform for each of four places, two grips and two triggers. This part knows nothing about any controller.</dd></div>
+      <div><dt>3. Giving way</dt><dd>A place that the game vibrates itself is left to the game.</dd></div>
+      <div><dt>4. Delivery</dt><dd>A motor that turns is told how strong. A coil plays the waveform itself. A controller with two motors gets the four places folded into two.</dd></div>
+      <div><dt>5. The maker’s channel</dt><dd>The one part that belongs to a maker. Each protocol is a small crate of its own, with one typed function for every command.</dd></div>
+      </dl>
       <p><a href="https://github.com/rexllz/pad-haptics/blob/main/docs/design.md">How pad-haptics is built</a></p>
     </div>
+  </section>
+
+  <section id="more">
+    <h2>Also in the program</h2>
+    <dl>
+      <div><dt>A controller in software</dt><dd><code>stand-in</code> is a controller of a kind that games drive in detail. What a game asks of it, its rumble and what each trigger is to do, is played on the motors your controller has. Experimental. <a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#a-virtual-controller">How to use it</a></dd></div>
+      <div><dt>Coils</dt><dd>Where a controller has coils in place of motors, they play the waveform itself, through the controller’s own sound card or as a stream over its channel. Experimental.</dd></div>
+      <div><dt>Reading a controller</dt><dd><code>channel info</code>, <code>profile</code> and <code>watch</code> show firmware, battery, settings, sticks and triggers of a controller with a known channel. They only read.</dd></div>
+      <div><dt>Checking by command</dt><dd><code>rumble</code> runs the two standard motors, and <code>channel verify</code> reads everything and then runs each motor by itself.</dd></div>
+    </dl>
   </section>
 
   <section id="status">
@@ -141,6 +173,9 @@ pad-haptics listen --no-kinds</code></pre>
       <div><dt><code>listen --presses</code></dt><dd>Only what is heard right after you press a button.</dd></div>
       <div><dt><code>listen --delay 150</code></dt><dd>Vibrate 150 ms later, for Bluetooth headphones that play late.</dd></div>
       <div><dt><code>listen --leave triggers</code></dt><dd>Never fill in the triggers, the grips or one place.</dd></div>
+      <div><dt><code>listen --gain 6</code></dt><dd>Treat the sound as 6 dB louder than it is.</dd></div>
+      <div><dt><code>listen --kernel</code></dt><dd>Use the two standard motors, also where there are more.</dd></div>
+      <div><dt><code>listen --both</code></dt><dd>Do not give way to a game: both vibrate.</dd></div>
       <div><dt><code>listen --max 60</code></dt><dd>No motor above 60 percent. The default is 80.</dd></div>
       <div><dt><code>listen --dry-run</code></dt><dd>Show what the motors would be told, without a controller.</dd></div>
       <div><dt><code>listen --trace</code></dt><dd>Write down numbers for every moment, to find out why a sound was not felt.</dd></div>
