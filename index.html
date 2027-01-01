@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Turn game audio into vibration for supported controllers. When a game drives a motor itself, its own signal takes priority.">
+<title>pad-haptics · Linux · Unofficial controller project</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<nav><header><img src="logo.svg" alt="" width="44" height="44">pad-haptics</header><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
+<div class="hero">
+  <section>
+    <small>Linux · Unofficial controller project</small>
+    <h1>Feel what the game leaves out.</h1>
+    <p>Turn game audio into vibration for supported controllers. When a game drives a motor itself, its own signal takes priority.</p>
+    <div class="links"><a href="https://github.com/rexllz/pad-haptics#quick-start">Get started ↗</a><a href="https://github.com/rexllz/pad-haptics#status">Device status</a></div>
+  </section>
+  <fieldset>
+    <legend>Explore a controller · simulation</legend>
+    <div class="switch">
+      <input type="radio" name="scene" id="s0" checked><label for="s0">Two grips</label>
+      <input type="radio" name="scene" id="s1"><label for="s1">Four points</label>
+      <input type="radio" name="scene" id="s2"><label for="s2">Game active</label>
+    </div>
+    <figure class="v0">
+      <svg viewBox="0 0 480 270" aria-hidden="true"><path d="M91 204Q55 253 42 200L73 83Q86 43 141 58L183 71H297L339 58Q394 43 407 83L438 200Q425 253 389 204L333 158H147Z" fill="#242d36" stroke="#8193a2" stroke-width="3"/>
+<path stroke="#bac6cf" stroke-width="9" d="M133 83v48m-24-24h48"/><g fill="#bac6cf"><circle cx="337" cy="96" r="7"/><circle cx="362" cy="117" r="7"/></g><circle cx="98" cy="177" r="22" fill="currentColor" opacity=".18"/><circle cx="98" cy="177" r="12" fill="currentColor"/><circle cx="382" cy="177" r="22" fill="currentColor" opacity=".18"/><circle cx="382" cy="177" r="12" fill="currentColor"/><circle cx="119" cy="36" r="22" fill="#49535d" opacity=".18"/><circle cx="119" cy="36" r="12" fill="#49535d"/><circle cx="361" cy="36" r="22" fill="#49535d" opacity=".18"/><circle cx="361" cy="36" r="12" fill="#49535d"/></svg>
+      <figcaption>Two active grips in orange. The grey trigger positions are unavailable in this example.</figcaption>
+    </figure>
+    <figure class="v1">
+      <svg viewBox="0 0 480 270" aria-hidden="true"><path d="M91 204Q55 253 42 200L73 83Q86 43 141 58L183 71H297L339 58Q394 43 407 83L438 200Q425 253 389 204L333 158H147Z" fill="#242d36" stroke="#8193a2" stroke-width="3"/>
+<path stroke="#bac6cf" stroke-width="9" d="M133 83v48m-24-24h48"/><g fill="#bac6cf"><circle cx="337" cy="96" r="7"/><circle cx="362" cy="117" r="7"/></g><circle cx="98" cy="177" r="22" fill="currentColor" opacity=".18"/><circle cx="98" cy="177" r="12" fill="currentColor"/><circle cx="382" cy="177" r="22" fill="currentColor" opacity=".18"/><circle cx="382" cy="177" r="12" fill="currentColor"/><circle cx="119" cy="36" r="22" fill="currentColor" opacity=".18"/><circle cx="119" cy="36" r="12" fill="currentColor"/><circle cx="361" cy="36" r="22" fill="currentColor" opacity=".18"/><circle cx="361" cy="36" r="12" fill="currentColor"/></svg>
+      <figcaption>Both grips and both triggers receive a signal derived from game audio in this example.</figcaption>
+    </figure>
+    <figure class="v2">
+      <svg viewBox="0 0 480 270" aria-hidden="true"><path d="M91 204Q55 253 42 200L73 83Q86 43 141 58L183 71H297L339 58Q394 43 407 83L438 200Q425 253 389 204L333 158H147Z" fill="#242d36" stroke="#8193a2" stroke-width="3"/>
+<path stroke="#bac6cf" stroke-width="9" d="M133 83v48m-24-24h48"/><g fill="#bac6cf"><circle cx="337" cy="96" r="7"/><circle cx="362" cy="117" r="7"/></g><circle cx="98" cy="177" r="22" fill="#89cbff" opacity=".18"/><circle cx="98" cy="177" r="12" fill="#89cbff"/><circle cx="382" cy="177" r="22" fill="currentColor" opacity=".18"/><circle cx="382" cy="177" r="12" fill="currentColor"/><circle cx="119" cy="36" r="22" fill="currentColor" opacity=".18"/><circle cx="119" cy="36" r="12" fill="currentColor"/><circle cx="361" cy="36" r="22" fill="currentColor" opacity=".18"/><circle cx="361" cy="36" r="12" fill="currentColor"/></svg>
+      <figcaption>Blue marks the left grip under game control. The audio signal fills the other three positions.</figcaption>
+    </figure>
+  </fieldset>
+</div>
+<section class="notes" aria-label="How it works">
+  <article><strong>01</strong><h2>Find the motors</h2><p>Use the local motor test to check what you actually feel. A device accepting a command does not prove that a motor turned.</p></article>
+  <article><strong>02</strong><h2>Leave room for the game</h2><p>The audio signal waits through short gaps in native rumble. Music in the game mix can also produce vibration.</p></article>
+  <article><strong>03</strong><h2>Check support first</h2><p>Capabilities vary by device and connection. This page accesses no hardware. The project is independent of controller manufacturers.</p></article>
+</section>
+<footer><span>pad-haptics · © 2026 <a href="https://github.com/rexllz">rexllz</a> · <a href="LICENSE.txt">MIT</a></span><a href="https://github.com/rexllz/pad-haptics/tree/main/site">Page source ↗</a></footer>
+</main>
+</body>
+</html>
