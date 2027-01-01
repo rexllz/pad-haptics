@@ -4,7 +4,7 @@
 //! it. Nothing is written that identifies the machine or the person.
 
 use std::fs::{self, File};
-use std::io::{BufWriter, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -35,15 +35,15 @@ impl Journal {
             eprintln!("warning: no home directory, journal disabled");
             return Journal::with(None, None, start);
         };
-        let path = dir.join(format!("{}-{command}.jsonl", utc_stamp(SystemTime::now())));
-        match fs::create_dir_all(&dir).and_then(|_| File::create(&path)) {
-            Ok(file) => {
+        let name = format!("{}-{command}", utc_stamp(SystemTime::now()));
+        match fs::create_dir_all(&dir).and_then(|_| unused(&dir, &name)) {
+            Ok((file, path)) => {
                 let mut journal = Journal::with(Some(BufWriter::new(file)), Some(path), start);
                 journal.note("start", &format!("pad-haptics {} {command}", env!("CARGO_PKG_VERSION")));
                 journal
             }
             Err(err) => {
-                eprintln!("warning: cannot write {}: {err}; journal disabled", path.display());
+                eprintln!("warning: cannot write a journal in {}: {err}; journal disabled", dir.display());
                 Journal::with(None, None, start)
             }
         }
@@ -170,6 +170,22 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
+/// Create a file for `name` that nobody else writes to. Two runs can start in the same second,
+/// one for each controller, and the later one gets a number.
+fn unused(dir: &Path, name: &str) -> io::Result<(File, PathBuf)> {
+    for number in 1..100 {
+        let path = match number {
+            1 => dir.join(format!("{name}.jsonl")),
+            _ => dir.join(format!("{name}-{number}.jsonl")),
+        };
+        match File::create_new(&path) {
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
+            made => return made.map(|file| (file, path)),
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,5 +239,17 @@ mod tests {
         assert!(lines[1].ends_with("\"kind\":\"rx\",\"name\":\"status\",\"len\":4,\"hex\":\"02 15\"}"));
         assert!(lines[2].ends_with("\"kind\":\"note\",\"name\":\"step\",\"note\":\"say \\\"hi\\\"\"}"));
         assert!(lines.iter().all(|l| l.starts_with("{\"t_ms\":")));
+    }
+
+    #[test]
+    fn runs_that_start_in_the_same_second_get_a_file_each() {
+        let dir = std::env::temp_dir().join(format!("pad-haptics-journal-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (mut first, one) = unused(&dir, "now-listen").unwrap();
+        let (_second, two) = unused(&dir, "now-listen").unwrap();
+        first.write_all(b"kept").unwrap();
+        assert_ne!(one, two);
+        assert_eq!(fs::read(&one).unwrap(), b"kept");
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

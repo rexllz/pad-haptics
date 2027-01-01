@@ -11,7 +11,7 @@ use super::{AXES, Area, Link, axes_of, is_channel, strength};
 use crate::discover::Pad;
 use crate::journal::Journal;
 use crate::magnitude;
-use crate::rig::{Actuator, KERNEL_ACTUATORS, KERNEL_EFFECT_MS, Rig, Sensors};
+use crate::rig::{Actuator, KERNEL_ACTUATORS, KERNEL_EFFECT_MS, Pressed, Rig, Sensors, presses_of};
 
 const GROUP: &str = "Vendor channel (four motors)";
 
@@ -210,6 +210,10 @@ impl Rig for QuadRig {
             axes: AXES.iter().copied().zip(axes_of(&keys.raw)).collect(),
             buttons: keys.raw.pressed(),
         })
+    }
+
+    fn presses(&mut self) -> Result<Pressed, String> {
+        presses_of(self.link.input.as_deref().ok_or("its buttons cannot be seen")?)
     }
 
     fn game(&mut self, now: Instant) -> Option<[bool; 4]> {

@@ -169,6 +169,8 @@ pub struct Link {
     known_rumble: Option<Box<dyn KnownRumble>>,
     /// What a game does with that rumble, when it can be watched.
     rumble_watch: Option<Box<dyn Watching>>,
+    /// The input device that games read.
+    input: Option<std::path::PathBuf>,
     pub journal: Journal,
     pub timing: Timing,
     /// Controller name and node, for headings.
@@ -258,6 +260,7 @@ impl Link {
             wire: Box::new(port),
             known_rumble,
             rumble_watch,
+            input: pad.ff.iter().find(|f| f.usable && f.caps.has(ff::RUMBLE)).map(|f| f.node.clone()),
             journal,
             timing: Timing::REAL,
             title,
@@ -1496,6 +1499,7 @@ mod tests {
             wire: Box::new(pad),
             known_rumble,
             rumble_watch,
+            input: None,
             journal: Journal::off(),
             timing: QUICK,
             title: "simulated controller".to_string(),

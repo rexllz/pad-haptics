@@ -11,10 +11,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use haptic_signal::{Drive, FromSound, Mix, Motor, Place, Strengths, Takes, Yield};
+use haptic_signal::{Answer, Drive, Familiar, FromSound, Mix, Motor, Place, Strengths, Takes, Yield};
 
 use crate::journal::Journal;
-use crate::rig::{self, Actuator, KERNEL_ACTUATORS, KERNEL_GROUP, Rig, Sensors, WAVE_RATE, WaveOut};
+use crate::rig::{self, Actuator, KERNEL_ACTUATORS, KERNEL_GROUP, Pressed, Rig, Sensors, WAVE_RATE, WaveOut};
 use crate::ward::Ward;
 use crate::{Args, nap, stopping, told};
 
@@ -90,9 +90,17 @@ struct Waves {
 }
 
 impl Hearing {
-    fn new(gain_db: f32, delay_ms: u32) -> Hearing {
+    /// `music`: vibrate to music as well.
+    fn new(gain_db: f32, delay_ms: u32, music: bool) -> Hearing {
+        // Leaving music out takes a moment of its own, which is part of the delay asked for.
+        let (sound, late) = if music {
+            (FromSound::new(RATE), 0)
+        } else {
+            (FromSound::without_music(RATE), Familiar::ahead(RATE))
+        };
+        let wait = (u64::from(delay_ms.min(LONGEST_DELAY_MS)) * u64::from(RATE) / 1000) as usize;
         Hearing {
-            sound: FromSound::new(RATE),
+            sound,
             strengths: Strengths::new(RATE),
             gain: 10f32.powf(gain_db / 20.0),
             loudest: 0.0,
@@ -101,7 +109,7 @@ impl Hearing {
             ended: None,
             rest: Vec::new(),
             waiting: VecDeque::new(),
-            wait: (u64::from(delay_ms.min(LONGEST_DELAY_MS)) * u64::from(RATE) / 1000) as usize,
+            wait: wait.saturating_sub(late),
             waves: None,
         }
     }
@@ -299,6 +307,8 @@ struct Session {
     places: Yield,
     /// Whether the sound gives way to such a game at all.
     gives_way: bool,
+    /// What was pressed and how long ago, when the sound has to follow a press.
+    presses: Option<(Pressed, Answer)>,
     /// The places that are never filled in from the sound, in the order of [`Place::ALL`].
     left_alone: [bool; 4],
     /// Whether the controller can tell what a game does, and whether it does something now.
@@ -336,6 +346,14 @@ impl Session {
             };
             motors.push(Motor { at, carries: actuator.carries, takes: actuator.takes });
         }
+        // A press is noticed up to one tick after it happened.
+        let delay = Duration::from_millis(options.delay.into()).saturating_sub(TICK).as_secs_f32();
+        let presses = match options.presses {
+            ByPresses::Not => None,
+            ByPresses::Only => Some((rig.presses()?, Answer::new(delay, true))),
+            // Without a look at the buttons every sound counts the same.
+            ByPresses::Stronger => rig.presses().ok().map(|pressed| (pressed, Answer::new(delay, false))),
+        };
         let coils = motors.iter().filter(|motor| motor.takes == Takes::Waveform).count();
         if coils > 0 {
             let Some(out) = rig.wave()? else {
@@ -352,6 +370,7 @@ impl Session {
             drive: Drive::new(motors, options.most),
             places: Yield::new(),
             gives_way: !options.both,
+            presses,
             left_alone: options.left_alone,
             watches: false,
             game_now: false,
@@ -413,7 +432,12 @@ impl Session {
         for (taken, left_alone) in taken.iter_mut().zip(self.left_alone) {
             *taken |= left_alone;
         }
-        let share = self.places.step(taken, seconds);
+        let mut share = self.places.step(taken, seconds);
+        if let Some((pressed, answer)) = &mut self.presses {
+            let touch = pressed().map_err(|e| format!("its buttons cannot be seen any more: {e}"))?;
+            let kept = answer.step(touch, seconds);
+            share = share.map(|share| share * kept);
+        }
         let wanted = self.drive.step(strengths, share, held, seconds).to_vec();
         // Every actuator that was not chosen stays at nothing, and so does one that takes a
         // waveform: a level would make it play a tone of its own.
@@ -683,10 +707,27 @@ impl WaveOut for DryWave {
     }
 }
 
+/// How the vibration goes by the buttons of the controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ByPresses {
+    /// A sound after a press is felt in full and others softer.
+    Stronger,
+    /// A sound that no press came before is not felt.
+    Only,
+    /// Buttons play no part.
+    Not,
+}
+
 struct Options {
     wanted: Option<String>,
     most: u8,
     kernel: bool,
+    /// Vibrate to music as well.
+    music: bool,
+    /// What the buttons of the same controller have to do with it.
+    presses: ByPresses,
+    /// How long the vibration is held back, in milliseconds.
+    delay: u32,
     /// Vibrate from the sound even while a game vibrates the controller itself.
     both: bool,
     /// Places the sound never fills in, in the order of [`Place::ALL`].
@@ -746,10 +787,19 @@ pub fn run(mut args: Args) -> Result<ExitCode, String> {
     let gain = args.number::<f32>("--gain")?.unwrap_or(0.0);
     let delay = args.number::<u32>("--delay")?.unwrap_or(0);
     let left_alone = args.text("--leave")?.map_or(Ok([false; 4]), |text| places_named(&text))?;
+    let presses = match (args.flag("--presses"), args.flag("--no-presses")) {
+        (true, true) => return Err("--presses and --no-presses exclude each other".to_string()),
+        (true, false) => ByPresses::Only,
+        (false, true) => ByPresses::Not,
+        (false, false) => ByPresses::Stronger,
+    };
     let options = Options {
         wanted,
         most,
         kernel: args.flag("--kernel"),
+        music: args.flag("--music"),
+        presses,
+        delay,
         both: args.flag("--both"),
         left_alone,
         from_stdin: args.flag("--stdin"),
@@ -773,13 +823,16 @@ pub fn run(mut args: Args) -> Result<ExitCode, String> {
     if delay > LONGEST_DELAY_MS {
         return Err(format!("--delay is 0 to {LONGEST_DELAY_MS} milliseconds"));
     }
+    if options.presses == ByPresses::Only && options.dry {
+        return Err("--presses goes by the buttons of a controller, and --dry-run has none".to_string());
+    }
     if options.coils && !options.dry {
         return Err("--coils shows a controller that is not there, so it needs --dry-run".to_string());
     }
 
     // The command comes first: whatever goes wrong with the vibration, it runs.
     let mut ward = command.as_deref().map(|command| Ward::start(command, &[])).transpose()?;
-    let listened = listen(&options, gain, delay, ward.as_mut());
+    let listened = listen(&options, gain, ward.as_mut());
     let Some(ward) = ward else {
         return listened.map(|()| ExitCode::SUCCESS);
     };
@@ -791,8 +844,8 @@ pub fn run(mut args: Args) -> Result<ExitCode, String> {
 
 /// Hear what this computer plays and drive a controller from it, until told to stop or
 /// until `ward` has ended.
-fn listen(options: &Options, gain: f32, delay: u32, ward: Option<&mut Ward>) -> Result<(), String> {
-    let hearing = Arc::new(Mutex::new(Hearing::new(gain, delay)));
+fn listen(options: &Options, gain: f32, ward: Option<&mut Ward>) -> Result<(), String> {
+    let hearing = Arc::new(Mutex::new(Hearing::new(gain, options.delay, options.music)));
     let _recorder = if options.from_stdin {
         hear(io::stdin(), Arc::clone(&hearing), true);
         options.say(&format!("listening to standard input: 32-bit float samples, stereo, {RATE} a second"));
@@ -919,8 +972,14 @@ fn follow(
         if reported.elapsed() >= REPORT {
             let motors =
                 session.as_mut().map_or("no controller".to_string(), |active| active.report(hearing));
-            let sound =
-                format!("{arrived_reported:.1} s of sound, up to {}", decibels(loudest_reported).trim());
+            let music = match locked(hearing).sound.music() {
+                sure if sure > 0.0 => format!(", music left out {:.0} %", sure * 100.0),
+                _ => String::new(),
+            };
+            let sound = format!(
+                "{arrived_reported:.1} s of sound, up to {}{music}",
+                decibels(loudest_reported).trim()
+            );
             journal.note("report", &format!("{sound}; {motors}"));
             reported = Instant::now();
             loudest_reported = 0.0;
@@ -949,6 +1008,8 @@ mod tests {
     use std::cell::RefCell;
     use std::f32::consts::TAU;
     use std::rc::Rc;
+
+    use haptic_signal::Touch;
 
     use super::*;
 
@@ -994,6 +1055,8 @@ mod tests {
         on_poll: Option<Box<dyn FnMut()>>,
         /// The places a game vibrates by itself, when the controller can tell.
         game: Rc<RefCell<Option<[bool; 4]>>>,
+        /// Whether a button was pressed since the last look, when its buttons can be seen.
+        pressed: Option<Rc<RefCell<bool>>>,
         /// Where the waveforms for its coils end up.
         played: Played,
     }
@@ -1060,6 +1123,11 @@ mod tests {
             Ok(has_coils.then(|| Box::new(FakeWave(Arc::clone(&self.played))) as Box<dyn WaveOut>))
         }
 
+        fn presses(&mut self) -> Result<Pressed, String> {
+            let pressed = self.pressed.clone().ok_or("no buttons")?;
+            Ok(Box::new(move || Ok(Touch { pressed: pressed.replace(false), busy: true })))
+        }
+
         fn game(&mut self, _now: Instant) -> Option<[bool; 4]> {
             *self.game.borrow()
         }
@@ -1073,6 +1141,7 @@ mod tests {
             fail: Rc::default(),
             on_poll: None,
             game: Rc::default(),
+            pressed: None,
             played: Played::default(),
         }
     }
@@ -1096,7 +1165,7 @@ mod tests {
             let rig = Fake { triggers, ..fake(actuators) };
             let (log, fail) = (Rc::clone(&rig.log), Rc::clone(&rig.fail));
             let (game, played) = (Rc::clone(&rig.game), Arc::clone(&rig.played));
-            let hearing = Mutex::new(Hearing::new(0.0, 0));
+            let hearing = Mutex::new(Hearing::new(0.0, 0, true));
             let now = Instant::now();
             let session = Session::start(Box::new(rig), &options, &hearing, now).unwrap();
             Bench { session, hearing, log, fail, game, played, now }
@@ -1143,9 +1212,9 @@ mod tests {
     fn sound_may_arrive_in_pieces_of_any_size() {
         let bytes = bytes_of(&low_tone(0.2));
         let now = Instant::now();
-        let mut whole = Hearing::new(0.0, 0);
+        let mut whole = Hearing::new(0.0, 0, true);
         whole.feed(&bytes, now);
-        let mut pieces = Hearing::new(0.0, 0);
+        let mut pieces = Hearing::new(0.0, 0, true);
         for piece in bytes.chunks(13) {
             pieces.feed(piece, now);
         }
@@ -1161,7 +1230,7 @@ mod tests {
     fn gain_is_in_decibels() {
         let bytes = bytes_of(&[(0.1, -0.05)]);
         let now = Instant::now();
-        let mut louder = Hearing::new(20.0, 0);
+        let mut louder = Hearing::new(20.0, 0, true);
         louder.feed(&bytes, now);
         assert!((louder.take(now).1 - 1.0).abs() < 1e-4);
     }
@@ -1169,7 +1238,7 @@ mod tests {
     #[test]
     fn sound_that_stopped_arriving_moves_nothing() {
         let start = Instant::now();
-        let mut hearing = Hearing::new(0.0, 0);
+        let mut hearing = Hearing::new(0.0, 0, true);
         assert_eq!(hearing.take(start).0, [0.0; 4], "nothing was heard yet");
         hearing.feed(&bytes_of(&low_tone(0.2)), start);
         // The last thing heard was loud, and then the sound stopped arriving.
@@ -1253,6 +1322,31 @@ mod tests {
     }
 
     #[test]
+    fn only_a_press_lets_the_sound_through_when_asked() {
+        let pressed = Rc::new(RefCell::new(false));
+        let hearing = Mutex::new(Hearing::new(0.0, 0, true));
+        let rig = Fake { pressed: Some(Rc::clone(&pressed)), ..fake(six()) };
+        let log = Rc::clone(&rig.log);
+        let asked = Options { presses: ByPresses::Only, ..options(None) };
+        let mut now = Instant::now();
+        let mut session = Session::start(Box::new(rig), &asked, &hearing, now).unwrap();
+        let mut beat = |session: &mut Session| {
+            for strengths in [[1.0, 1.0, 0.0, 0.0], [0.0; 4]] {
+                now += TICK;
+                session.tick(&hearing, strengths, TICK.as_secs_f32(), now, now).unwrap();
+            }
+        };
+        beat(&mut session);
+        assert!(log.borrow().is_empty(), "a sound nobody caused");
+        *pressed.borrow_mut() = true;
+        beat(&mut session);
+        assert!(log.borrow()[0].starts_with("apply [80, 80"), "{:?}", log.borrow());
+        // A controller whose buttons cannot be seen is refused, not driven by every sound.
+        let blind = Session::start(Box::new(fake(six())), &asked, &hearing, now);
+        assert_eq!(blind.err(), Some("no buttons".to_string()));
+    }
+
+    #[test]
     fn a_failure_switches_the_motors_off() {
         let mut bench = Bench::new(six(), false, None);
         bench.tick([1.0; 4]).unwrap();
@@ -1270,6 +1364,9 @@ mod tests {
             wanted: None,
             most: 80,
             kernel: false,
+            music: true,
+            presses: ByPresses::Not,
+            delay: 0,
             both: false,
             left_alone: [false; 4],
             from_stdin: true,
@@ -1282,7 +1379,7 @@ mod tests {
 
     #[test]
     fn the_listening_ends_with_the_command_and_leaves_the_motors_off() {
-        let hearing = Arc::new(Mutex::new(Hearing::new(0.0, 0)));
+        let hearing = Arc::new(Mutex::new(Hearing::new(0.0, 0, true)));
         let log = Log::default();
         // Sound keeps arriving for as long as the test runs.
         let feeding = Arc::clone(&hearing);
@@ -1308,7 +1405,7 @@ mod tests {
 
     #[test]
     fn the_motors_are_off_when_the_sound_ends() {
-        let hearing = Arc::new(Mutex::new(Hearing::new(0.0, 0)));
+        let hearing = Arc::new(Mutex::new(Hearing::new(0.0, 0, true)));
         locked(&hearing).feed(&bytes_of(&low_tone(0.2)), Instant::now());
         let log = Log::default();
         let mut open = || -> Result<Box<dyn Rig>, String> {
@@ -1329,7 +1426,7 @@ mod tests {
         // is what can be told.
         let noted = |game: Option<[bool; 4]>, name: &str| -> usize {
             let path = dir.join(name);
-            let hearing = Arc::new(Mutex::new(Hearing::new(0.0, 0)));
+            let hearing = Arc::new(Mutex::new(Hearing::new(0.0, 0, true)));
             locked(&hearing).feed(&bytes_of(&low_tone(0.2)), Instant::now());
             let mut open = || -> Result<Box<dyn Rig>, String> {
                 let ending = Arc::clone(&hearing);
@@ -1351,7 +1448,7 @@ mod tests {
 
     #[test]
     fn no_controller_is_looked_for_once_the_time_is_up() {
-        let hearing = Mutex::new(Hearing::new(0.0, 0));
+        let hearing = Mutex::new(Hearing::new(0.0, 0, true));
         let mut asked = 0;
         let mut open = || -> Result<Box<dyn Rig>, String> {
             asked += 1;
@@ -1388,7 +1485,7 @@ mod tests {
 
     #[test]
     fn a_controller_with_nothing_to_drive_is_refused() {
-        let hearing = Mutex::new(Hearing::new(0.0, 0));
+        let hearing = Mutex::new(Hearing::new(0.0, 0, true));
         let start = |rig: Fake| Session::start(Box::new(rig), &options(None), &hearing, Instant::now());
         assert!(start(fake(Vec::new())).is_err());
         let unknown = Actuator { place: "elbow", ..motor("x", &[]) };
@@ -1531,7 +1628,7 @@ mod tests {
     #[test]
     fn sound_can_be_held_back() {
         let start = Instant::now();
-        let mut hearing = Hearing::new(0.0, 100);
+        let mut hearing = Hearing::new(0.0, 100, true);
         hearing.feed(&bytes_of(&low_piece(0)), start);
         assert_eq!(hearing.take(start).0, [0.0; 4], "nothing is acted on for a tenth of a second");
         hearing.feed(&bytes_of(&low_piece(1)), start);
@@ -1539,7 +1636,7 @@ mod tests {
         assert!(hearing.take(start).0[0] > 0.5);
 
         // A sound that stopped arriving is not felt when the next one starts.
-        let mut hearing = Hearing::new(0.0, 100);
+        let mut hearing = Hearing::new(0.0, 100, true);
         hearing.feed(&bytes_of(&low_piece(0)), start);
         let later = start + Duration::from_secs(5);
         assert_eq!(hearing.take(later).0, [0.0; 4]);

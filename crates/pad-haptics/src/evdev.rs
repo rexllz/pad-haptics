@@ -9,6 +9,8 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use haptic_signal::Touch;
+
 /// Event type and effect type from `linux/input.h`.
 const EV_FF: u16 = 0x15;
 const FF_RUMBLE: u16 = 0x50;
@@ -162,6 +164,62 @@ impl Triggers {
     }
 }
 
+/// Tells what was done with a game controller since the last question.
+///
+/// It asks the kernel how things stand right now and compares that with the last answer.
+/// Nothing is read from the stream of events, and which button or stick it was is told to
+/// nobody.
+pub struct Presses {
+    inputs: Inputs,
+    triggers: Triggers,
+    down: [u8; KEY_BYTES],
+    held: [bool; 2],
+}
+
+/// A trigger counts as pressed from this reading, of 255.
+const PRESSED_FROM: u8 = 40;
+/// A stick counts as moved from this distance from its middle, of 127. A worn one rests a
+/// little off it.
+const MOVED_FROM: u8 = 32;
+const STICK_AXES: [u16; 6] =
+    [code::ABS_X, code::ABS_Y, code::ABS_RX, code::ABS_RY, code::ABS_HAT0X, code::ABS_HAT0Y];
+
+impl Presses {
+    pub fn open(node: &Path) -> io::Result<Presses> {
+        let mut presses = Presses {
+            inputs: Inputs::open(node)?,
+            triggers: Triggers::open(node)?,
+            down: [0; KEY_BYTES],
+            held: [false; 2],
+        };
+        // What is down already is not a press.
+        presses.touch()?;
+        Ok(presses)
+    }
+
+    /// What was done since the last call. An error means that the controller is gone.
+    pub fn touch(&mut self) -> io::Result<Touch> {
+        let down = self.inputs.key_bits(EVIOCGKEY)?;
+        // A controller without such axes has its triggers among the buttons.
+        let held = self.triggers.read().map_or([false; 2], |read| read.map(|at| at >= PRESSED_FROM));
+        let pressed = newly(&self.down, &down) || (0..2).any(|side| held[side] && !self.held[side]);
+        (self.down, self.held) = (down, held);
+        let moved = || {
+            STICK_AXES
+                .iter()
+                .filter_map(|axis| self.inputs.axis(*axis))
+                .any(|(at, least, most)| scaled(at, least, most).abs_diff(128) >= MOVED_FROM)
+        };
+        let busy = held.contains(&true) || down.iter().any(|bits| *bits != 0) || moved();
+        Ok(Touch { pressed, busy })
+    }
+}
+
+/// Whether a bit is set in `now` that was not in `before`.
+fn newly(before: &[u8], now: &[u8]) -> bool {
+    before.iter().zip(now).any(|(before, now)| now & !before != 0)
+}
+
 /// Kinds of events and the numbers of buttons and axes, from `linux/input-event-codes.h`.
 pub mod code {
     pub const SYN: u16 = 0x00;
@@ -236,8 +294,8 @@ pub fn events(bytes: &mut Vec<u8>) -> Vec<Said> {
 
 /// Everything the driver of a game controller says about its sticks, triggers and buttons.
 ///
-/// Only a stand-in opens this: it has to pass on what the controller says, because the
-/// program it stands in front of hears nothing else. Nothing of it is kept.
+/// Only a stand-in reads what it says: it has to pass it on, because the program it stands in
+/// front of hears nothing else. Nothing of it is kept. [`Presses`] only asks how things stand.
 pub struct Inputs {
     file: File,
     unread: Vec<u8>,
@@ -276,13 +334,19 @@ impl Inputs {
         (info.minimum < info.maximum).then_some((info.value, info.minimum, info.maximum))
     }
 
-    /// The keys one of the two questions about keys names.
-    fn keys(&self, question: libc::c_ulong) -> io::Result<Vec<u16>> {
+    /// The answer to one of the two questions about keys, one bit for each.
+    fn key_bits(&self, question: libc::c_ulong) -> io::Result<[u8; KEY_BYTES]> {
         let mut bits = [0u8; KEY_BYTES];
         // SAFETY: the request carries the size of the array the kernel fills in.
         if unsafe { libc::ioctl(self.file.as_raw_fd(), question as _, bits.as_mut_ptr()) } < 0 {
             return Err(io::Error::last_os_error());
         }
+        Ok(bits)
+    }
+
+    /// The keys one of the two questions about keys names.
+    fn keys(&self, question: libc::c_ulong) -> io::Result<Vec<u16>> {
+        let bits = self.key_bits(question)?;
         Ok((0..=code::KEY_MOST).filter(|key| bits[usize::from(*key) / 8] & (1 << (key % 8)) != 0).collect())
     }
 
@@ -647,5 +711,13 @@ mod tests {
         other.stop().unwrap();
         assert!(!watch.driven(None, Instant::now()).unwrap(), "and it is seen to stop");
         println!("{}: another program's rumble was seen to start and to stop", node.display());
+    }
+
+    #[test]
+    fn a_press_is_a_button_that_was_up_before() {
+        assert!(newly(&[0, 0], &[0, 4]));
+        assert!(newly(&[0, 4], &[1, 4]));
+        assert!(!newly(&[1, 4], &[1, 4]), "held");
+        assert!(!newly(&[1, 4], &[0, 4]), "let go");
     }
 }

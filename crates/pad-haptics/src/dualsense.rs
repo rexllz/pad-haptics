@@ -21,8 +21,8 @@ use crate::hidraw::Out;
 use crate::journal::{Dir, Journal};
 use crate::magnitude;
 use crate::rig::{
-    Actuator, KERNEL_ACTUATORS, KERNEL_EFFECT_MS, KnownRumble, Reads, Rig, Sensors, TRIGGER_AXES, Watching,
-    WaveOut, watching,
+    Actuator, KERNEL_ACTUATORS, KERNEL_EFFECT_MS, KnownRumble, Pressed, Reads, Rig, Sensors, TRIGGER_AXES,
+    Watching, WaveOut, presses_of, watching,
 };
 use crate::sound::{self, Output, Player};
 
@@ -148,6 +148,8 @@ pub struct DualSenseRig {
     kernel: Option<Box<dyn KnownRumble>>,
     watch: Option<Box<dyn Watching>>,
     reads: Option<Box<dyn Reads>>,
+    /// The input device that games read.
+    input: Option<PathBuf>,
     /// The amplitude each trigger was told last, 0 for none, left then right.
     told: [u8; 2],
     /// Whether a trigger was ever told to shake.
@@ -219,6 +221,7 @@ pub fn open(pad: &Pad, journal: &Journal) -> Option<Result<DualSenseRig, String>
         rig.kernel = Some(Box::new(rumble));
         rig.watch = watching(&f.node);
         rig.reads = Triggers::open(&f.node).ok().map(|t| Box::new(t) as Box<dyn Reads>);
+        rig.input = Some(f.node.clone());
     }
     match find_coils(pad, link) {
         Ok(output) => rig.coils = Some(Box::new(BySound(output))),
@@ -276,6 +279,7 @@ impl DualSenseRig {
             kernel: None,
             watch: None,
             reads: None,
+            input: None,
             told: [0; 2],
             triggers_used: false,
             rumble: (0, 0),
@@ -490,6 +494,10 @@ impl Rig for DualSenseRig {
         self.away_from_sound = true;
         self.give_coils_back();
         self.coils.as_mut().map(|coils| coils.open()).transpose()
+    }
+
+    fn presses(&mut self) -> Result<Pressed, String> {
+        presses_of(self.input.as_deref().ok_or("its buttons cannot be seen")?)
     }
 
     fn game(&mut self, now: Instant) -> Option<[bool; 4]> {

@@ -9,7 +9,10 @@
 //! The steps, each its own type:
 //!
 //! - [`FromSound`] makes the signal from what a game plays, the one source every game has.
+//! - [`Familiar`] tells it which part of the sound is music, by what repeats.
+//! - [`Strikes`] tells it what is struck and what is held, a drum or a shot from a note.
 //! - [`Strengths`] reduces the signal to "how strong" for motors that know nothing else.
+//! - [`Answer`] makes what follows a press of a button stronger than the rest.
 //! - [`Yield`] leaves a place to the game while the game itself drives it.
 //! - [`Drive`] decides what the motors a controller really has are given: percent for a
 //!   motor that only knows "how strong", and a share of the waveform for one that follows it.
@@ -19,6 +22,13 @@
 
 #![forbid(unsafe_code)]
 
+mod familiar;
+mod strikes;
+
+pub use familiar::Familiar;
+pub use strikes::Strikes;
+
+use std::collections::VecDeque;
 use std::f64::consts::PI;
 
 /// A place on a controller where vibration can be felt.
@@ -199,24 +209,51 @@ impl Side {
 /// rest only the first moment of every sudden sound goes to the triggers: a shot or a hit
 /// passes, a voice or a held note does not.
 ///
-/// The sound of a whole game is one mix, so music is in it too. Telling music from effects
-/// is a later step and not done here.
+/// The sound of a whole game is one mix, so music is in it too. [`FromSound::new`] takes it
+/// as it is, [`FromSound::without_music`] leaves out what repeats, turns down what is held
+/// and, once there is music, wants a hit: see [`Familiar`] and [`Strikes`].
 #[derive(Debug, Clone)]
 pub struct FromSound {
     sides: [Side; SIDES],
+    music: Option<(Familiar, Strikes)>,
+    /// Sound that is held back until it is known whether it is new.
+    held: VecDeque<(f32, f32)>,
 }
 
 impl FromSound {
     /// `rate` is the number of samples of sound in a second.
     pub fn new(rate: u32) -> FromSound {
-        FromSound { sides: [Side::new(rate); SIDES] }
+        FromSound { sides: [Side::new(rate); SIDES], music: None, held: VecDeque::new() }
+    }
+
+    /// The same without the music in it. The signal comes [`Familiar::ahead`] samples late.
+    pub fn without_music(rate: u32) -> FromSound {
+        FromSound {
+            music: Some((Familiar::new(rate), Strikes::new(rate))),
+            held: vec![(0.0, 0.0); Familiar::ahead(rate)].into(),
+            ..FromSound::new(rate)
+        }
+    }
+
+    /// How sure it is that music plays and is left out, 0 to 1.
+    pub fn music(&self) -> f32 {
+        self.music.as_ref().map_or(0.0, |(familiar, _)| familiar.music())
     }
 
     /// One sample of stereo sound in, one instant of the signal out.
     pub fn push(&mut self, left: f32, right: f32) -> Frame {
-        let (left_grip, left_trigger) = self.sides[0].run(left);
-        let (right_grip, right_trigger) = self.sides[1].run(right);
-        [left_grip, right_grip, left_trigger, right_trigger]
+        let (mut sound, mut new) = ((left, right), [1.0; 2]);
+        if let Some((familiar, strikes)) = &mut self.music {
+            let middle = (left + right) / 2.0;
+            new = familiar.push(middle);
+            let struck = strikes.push(middle, familiar.music());
+            new = [new[0] * struck[0], new[1] * struck[1]];
+            self.held.push_back(sound);
+            sound = self.held.pop_front().unwrap_or_default();
+        }
+        let (left_grip, left_trigger) = self.sides[0].run(sound.0);
+        let (right_grip, right_trigger) = self.sides[1].run(sound.1);
+        [left_grip * new[0], right_grip * new[0], left_trigger * new[1], right_trigger * new[1]]
     }
 }
 
@@ -348,6 +385,77 @@ impl Yield {
             };
         }
         share
+    }
+}
+
+/// How long after a press a sound still counts as what the press did, in seconds, and how
+/// long its end then takes to fade.
+const ANSWER_SECONDS: f32 = 0.3;
+const ANSWER_FADE_SECONDS: f32 = 0.15;
+/// What is left of a sound that no press came before.
+const OTHERS: f32 = 0.4;
+/// A player who touches nothing for so long, in seconds, is watching: a menu, a story, a pause.
+/// The signal then fades in this time.
+const WATCHING_SECONDS: f32 = 4.0;
+const WATCHING_FADE_SECONDS: f32 = 1.0;
+
+/// What a player did with the controller since the last time it was asked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Touch {
+    /// A button or a trigger went down.
+    pub pressed: bool,
+    /// Something is held or moved: a button, a trigger, a stick or the directional pad.
+    pub busy: bool,
+}
+
+/// Weighs the signal by what the player does.
+///
+/// What a player does is what a game answers most, with its sound and with its own
+/// vibration where it has one. So a sound right after a press is most likely the player's
+/// own and felt in full, while others are felt softer. With two players each controller is
+/// told its own. And while nobody plays, nothing vibrates.
+#[derive(Debug, Clone)]
+pub struct Answer {
+    /// How much later than the press the vibration comes anyway, in seconds.
+    delay: f32,
+    /// What is left of a sound that no press came before.
+    others: f32,
+    /// How long ago every press was that still matters, in seconds.
+    ages: VecDeque<f32>,
+    /// For how long nothing was touched, in seconds.
+    idle: f32,
+}
+
+impl Answer {
+    /// `delay` is how long the signal is held back, in seconds. With `only` nothing is left of
+    /// a sound that no press came before.
+    pub fn new(delay: f32, only: bool) -> Answer {
+        let others = if only { 0.0 } else { OTHERS };
+        Answer { delay, others, ages: VecDeque::new(), idle: 0.0 }
+    }
+
+    /// `touch` is what was done since the previous call, `seconds` how long ago that call
+    /// was. Returns the share of the signal that is kept, 0 to 1.
+    pub fn step(&mut self, touch: Touch, seconds: f32) -> f32 {
+        let seconds = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
+        self.ages.iter_mut().for_each(|age| *age += seconds);
+        if touch.pressed {
+            self.ages.push_back(0.0);
+        }
+        self.idle = if touch.pressed || touch.busy { 0.0 } else { self.idle + seconds };
+        let over = self.delay + ANSWER_SECONDS + ANSWER_FADE_SECONDS;
+        while self.ages.front().is_some_and(|age| *age >= over) {
+            self.ages.pop_front();
+        }
+        let own = self
+            .ages
+            .iter()
+            .filter(|age| **age >= self.delay)
+            .map(|age| ((over - age) / ANSWER_FADE_SECONDS).clamp(0.0, 1.0))
+            .fold(0.0, f32::max);
+        let watching = self.idle - self.delay - WATCHING_SECONDS;
+        let plays = (1.0 - watching / WATCHING_FADE_SECONDS).clamp(0.0, 1.0);
+        plays * (self.others + (1.0 - self.others) * own)
     }
 }
 
@@ -1383,5 +1491,47 @@ mod tests {
         assert_eq!(peak(&faint), 0.0);
         let clear = mixed(&at(Place::LeftGrip, &tone(55.0, 0.158, 0.3)), [0.8, 0.0, 0.0, 0.0], 80);
         assert!((peak(&clear) - 0.8 * 0.316).abs() < 0.01, "{}", peak(&clear));
+    }
+
+    const PRESS: Touch = Touch { pressed: true, busy: true };
+    const HOLD: Touch = Touch { pressed: false, busy: true };
+    const NOTHING: Touch = Touch { pressed: false, busy: false };
+
+    #[test]
+    fn only_what_follows_a_press_is_kept() {
+        let mut answer = Answer::new(0.0, true);
+        assert_eq!(answer.step(HOLD, 0.05), 0.0);
+        assert_eq!(answer.step(PRESS, 0.05), 1.0);
+        let after: Vec<f32> = (0..10).map(|_| answer.step(HOLD, 0.05)).collect();
+        assert_eq!(after[..5], [1.0; 5]);
+        assert!(after[6] > 0.0 && after[6] < 1.0, "{after:?}");
+        assert_eq!(after[9], 0.0);
+    }
+
+    #[test]
+    fn what_no_press_caused_is_softer() {
+        let mut answer = Answer::new(0.0, false);
+        assert_eq!(answer.step(HOLD, 0.05), OTHERS);
+        assert_eq!(answer.step(PRESS, 0.05), 1.0);
+    }
+
+    #[test]
+    fn a_press_waits_for_a_signal_that_is_held_back() {
+        let mut answer = Answer::new(0.2, true);
+        assert_eq!(answer.step(PRESS, 0.05), 0.0);
+        let after: Vec<f32> = (0..16).map(|_| answer.step(HOLD, 0.05)).collect();
+        assert_eq!(after[..3], [0.0; 3]);
+        assert_eq!(after[4..8], [1.0; 4]);
+        assert_eq!(after[15], 0.0);
+    }
+
+    #[test]
+    fn nothing_vibrates_while_nobody_plays() {
+        let mut answer = Answer::new(0.0, false);
+        let idle: Vec<f32> = (0..120).map(|_| answer.step(NOTHING, 0.05)).collect();
+        assert_eq!(idle[70], OTHERS, "3.5 s");
+        assert_eq!(idle[110], 0.0, "5.5 s");
+        // A stick that is held is playing, and so it comes back at once.
+        assert_eq!(answer.step(HOLD, 0.05), OTHERS);
     }
 }

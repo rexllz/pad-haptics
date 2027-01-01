@@ -24,10 +24,10 @@ The [safety rules](docs/design.md#rules-that-keep-a-controller-safe) hold for ev
   does not allow it. Describe a protocol in your own words.
 - **A typed function for each command**, in a crate of its own that does no I/O, as the
   crates under `crates/*-proto` are. No function that sends bytes handed to it.
-- **Makers and models are named in one place.** A new protocol gets a crate, a module and a
-  document of its own, one entry in the table in `crates/pad-haptics/src/protocols.rs`, and
-  a row in `docs/controllers.md`. The README, the commands and the general code name no
-  maker: they speak of kinds of actuators and of ways to reach them.
+- **Pages name no maker.** A new protocol gets a crate, a module and a document of its own,
+  one entry in the table in `crates/pad-haptics/src/protocols.rs`, and a row in
+  `docs/controllers.md`. Only the first four may say whose protocol it is. Everything else
+  speaks of kinds of actuators and of ways to reach them.
 - **The channel is checked before it is written to**: it has to declare the reports it would
   be given.
 - **Motors stop on every way out**, and a test fails when a rule is taken out.

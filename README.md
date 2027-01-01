@@ -37,7 +37,8 @@ connect the controller and try again.
 
 For a controller with kernel rumble support, play some audio and run
 `pad-haptics listen --kernel --max 30`. This limits the drive to 30% and
-follows **all desktop playback**. Press **Ctrl+C** to stop. To remove this
+follows **all desktop playback**. Music is left out once it is recognized, and what you
+cause by pressing a button is felt the most. Press **Ctrl+C** to stop. To remove this
 Cargo installation, run `cargo uninstall pad-haptics`.
 
 - **In Steam**, set `pad-haptics listen -- %command%` as the launch option of a
@@ -62,8 +63,9 @@ the page.
 |---|---|
 | Finding controllers, and the two motors every driver offers | Yes |
 | Vibration from sound, `listen` | Yes, through those two motors |
+| Leaving out music, in `listen` | Yes, for music that repeats. It [takes up to a few minutes](docs/guide.md#a-game-that-has-no-vibration) |
 | Motors in the triggers, over the maker's own channel | On controllers with a four-motor channel |
-| DualSense, Flydigi Apex 6 and the virtual controller `stand-in` | Experimental |
+| Coils in the grips and triggers, and the virtual controller `stand-in` | Experimental |
 
 [Controllers and protocols](docs/controllers.md) lists the controllers, how each one is
 reached and the known limits.

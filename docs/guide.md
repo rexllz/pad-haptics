@@ -157,6 +157,9 @@ A controller none of these knows is driven through the kernel, like any other.
 ```text
 pad-haptics listen                   follow the sound until Ctrl+C
 pad-haptics listen -- COMMAND        follow it for as long as COMMAND runs
+pad-haptics listen --music           vibrate to music as well
+pad-haptics listen --presses         only what is heard right after you press a button
+pad-haptics listen --no-presses      every sound counts the same, whatever you press
 pad-haptics listen --kernel          the kernel's two motors, also where there are more
 pad-haptics listen --both            do not give way to a game: both vibrate
 pad-haptics listen --leave triggers  never fill in the triggers (or grips, or one place by name)
@@ -179,9 +182,20 @@ pad-haptics listen -- %command%
 
 What to expect:
 
-- The sound that is heard is everything the computer plays, not the game alone. Music with a
-  strong beat moves the grips like an explosion does. Telling effects from music is not done
-  yet.
+- The sound that is heard is everything the computer plays, not the game alone.
+- Music is told from effects by its repetition. What keeps coming back at the same distance
+  is left out, and what is louder than that stays. While music plays, a sound also has to
+  begin with a hit: a sudden rise in several ranges of pitch at once. You go on hearing the
+  music as it is. It takes from a few seconds to a few minutes until a piece is recognized,
+  longest under many effects. Some music never is, and long steady gunfire is felt less.
+- Held notes are turned down, with or without music, so every shot of a burst is felt by
+  itself. An engine or a long rumble stays.
+- What you do is felt the most. A sound within a third of a second after a button or trigger
+  of the same controller went down has its full strength, and others have less than half.
+  With two players each feels their own. When a controller is not touched for four seconds,
+  in a menu or during a story, it stops vibrating. `--presses` leaves out every sound that no
+  press came before, also hits you take. `--no-presses` turns all of this off. It asks the
+  kernel how buttons and sticks stand, and keeps nothing of it.
 - Loudness is relative. The loudest thing lately is full strength, so a quiet game and a
   loud one feel alike. `--max` and `--gain` change how strong it feels.
 - A trigger motor only speaks while its trigger is held, when the controller reports that.

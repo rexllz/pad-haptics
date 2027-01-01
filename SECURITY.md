@@ -20,6 +20,9 @@ vulnerability. So does anything that lets one program reach what it otherwise co
   another page. It ends by itself when nobody has used it for a while.
 - **Sound.** `pad-haptics listen` reads what the computer plays, never a microphone. Nothing
   of it is stored or sent anywhere.
+- **Buttons.** `pad-haptics listen` asks the kernel how the buttons and sticks of the
+  controller it vibrates stand, to tell what the player caused. None of it is stored.
+  `--no-presses` turns that off.
 - **The network.** Nothing in this project connects to another machine.
 - **Records of runs.** Each run writes what it sent to a controller and what it read from it
   to `~/.local/state/pad-haptics/journal`. Look through a record before you attach it to an

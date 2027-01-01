@@ -1,13 +1,14 @@
 //! What can be driven on one controller, whatever is behind it: the kernel's rumble for any
 //! controller, and a vendor channel where one is known.
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use haptic_signal::{Place, Takes};
+use haptic_signal::{Place, Takes, Touch};
 
 use crate::discover::{self, Pad, ff};
-use crate::evdev::{Rumble, Triggers, Watch};
+use crate::evdev::{Presses, Rumble, Triggers, Watch};
 use crate::journal::Journal;
 use crate::{magnitude, protocols};
 
@@ -158,6 +159,16 @@ pub fn watching(node: &Path) -> Option<Box<dyn Watching>> {
     }
 }
 
+/// Answers what was done with a controller since the last question.
+pub type Pressed = Box<dyn FnMut() -> io::Result<Touch>>;
+
+/// Ask `node`, the input device that games read, about presses.
+pub fn presses_of(node: &Path) -> Result<Pressed, String> {
+    let mut presses =
+        Presses::open(node).map_err(|e| format!("cannot see the buttons of {}: {e}", node.display()))?;
+    Ok(Box::new(move || presses.touch()))
+}
+
 /// One controller with everything on it that can be driven.
 pub trait Rig {
     fn title(&self) -> String;
@@ -185,6 +196,10 @@ pub trait Rig {
     /// by whoever has a waveform to give.
     fn wave(&mut self) -> Result<Option<Box<dyn WaveOut>>, String> {
         Ok(None)
+    }
+    /// A way to tell what was done with the controller since the last question.
+    fn presses(&mut self) -> Result<Pressed, String> {
+        Err("its buttons cannot be seen".to_string())
     }
     /// The places a game vibrates right now by itself, without this program in between,
     /// in the order of [`Place::ALL`]. `None` when there is no way to tell.
@@ -270,6 +285,10 @@ impl Rig for KernelRig {
 
     fn sensors(&self) -> Option<Sensors> {
         None
+    }
+
+    fn presses(&mut self) -> Result<Pressed, String> {
+        presses_of(&self.node)
     }
 
     fn game(&mut self, now: Instant) -> Option<[bool; 4]> {

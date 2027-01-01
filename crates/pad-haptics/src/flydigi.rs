@@ -31,8 +31,8 @@ use crate::hidraw::{Out, Port};
 use crate::journal::{Dir, Journal};
 use crate::magnitude;
 use crate::rig::{
-    Actuator, KERNEL_ACTUATORS, KERNEL_EFFECT_MS, KnownRumble, Reads, Rig, Sensors, TRIGGER_AXES, WAVE_RATE,
-    Watching, WaveOut, watching,
+    Actuator, KERNEL_ACTUATORS, KERNEL_EFFECT_MS, KnownRumble, Pressed, Reads, Rig, Sensors, TRIGGER_AXES,
+    WAVE_RATE, Watching, WaveOut, presses_of, watching,
 };
 
 const GROUP: &str = "Coils (a stream of samples)";
@@ -658,6 +658,8 @@ pub struct FlydigiRig {
     kernel: Option<Box<dyn KnownRumble>>,
     watch: Option<Box<dyn Watching>>,
     reads: Option<Box<dyn Reads>>,
+    /// The input device that games read.
+    input: Option<PathBuf>,
     rumble: (u8, u8),
     stream: Option<Stream>,
     /// How the last stream went, once it has ended.
@@ -734,6 +736,7 @@ fn open_channel(pad: &Pad, channel: &Channel, journal: &Journal) -> Result<Flydi
     rig.kernel = Rumble::open(&rumble_node).ok().map(|rumble| Box::new(rumble) as Box<dyn KnownRumble>);
     rig.watch = watching(&rumble_node);
     rig.reads = Triggers::open(&rumble_node).ok().map(|triggers| Box::new(triggers) as Box<dyn Reads>);
+    rig.input = Some(rumble_node.clone());
     rig.start()?;
     Ok(rig)
 }
@@ -757,6 +760,7 @@ impl FlydigiRig {
             kernel: None,
             watch: None,
             reads: None,
+            input: None,
             rumble: (0, 0),
             stream: None,
             last_stream: None,
@@ -1125,6 +1129,10 @@ impl Rig for FlydigiRig {
             .map_err(|e| format!("cannot start the stream: {e}"))?;
         self.stream = Some(Stream { shared: Arc::clone(&shared), done });
         Ok(Some(Box::new(Waves { shared, thinner: Thinner::new(), lanes: self.coils(), made: Vec::new() })))
+    }
+
+    fn presses(&mut self) -> Result<Pressed, String> {
+        presses_of(self.input.as_deref().ok_or("its buttons cannot be seen")?)
     }
 
     fn game(&mut self, now: Instant) -> Option<[bool; 4]> {

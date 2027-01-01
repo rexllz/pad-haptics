@@ -31,7 +31,7 @@ pad-haptics probe
 
 `probe` 会列出已连接的手柄和可用通道，不启动马达。如果看到 `no game controller found`，请先唤醒或连接手柄，再试一次。
 
-如果内核驱动支持震动，播放一段音频并运行 `pad-haptics listen --kernel --max 30`。手柄会跟随**电脑上的所有播放声音**震动，强度上限为 30%。按 **Ctrl+C** 停止。用 Cargo 安装的版本可用 `cargo uninstall pad-haptics` 卸载。
+如果内核驱动支持震动，播放一段音频并运行 `pad-haptics listen --kernel --max 30`。手柄会跟随**电脑上的所有播放声音**震动，强度上限为 30%。认出音乐后不再跟着音乐震，你按键引发的声音震得最明显。按 **Ctrl+C** 停止。用 Cargo 安装的版本可用 `cargo uninstall pad-haptics` 卸载。
 
 - **在 Steam 中使用**时，给没有震动的游戏设置启动选项 `pad-haptics listen -- %command%`。
 - **逐个测试马达**可以运行 [`pad-haptics ui`](docs/guide.md#the-motor-test-page)，打开本机测试页。
@@ -45,10 +45,11 @@ pad-haptics probe
 |---|---|
 | 发现手柄、内核的两路震动 | 支持 |
 | 跟着声音震动（`listen`） | 支持，走内核的两路震动 |
+| 跟着声音震动时排除音乐 | 支持会重复的音乐，[最多需要几分钟识别](docs/guide.md#a-game-that-has-no-vibration) |
 | 扳机里的马达（厂商私有通道） | 支持带四马达通道的手柄 |
-| DualSense、飞智 Apex 6、虚拟手柄 `stand-in` | 实验性 |
+| 握把和扳机里的线圈、虚拟手柄 `stand-in` | 实验性 |
 
-[支持列表](docs/controllers.md)写明了手柄型号、连接方式和已知限制。使用私有通道时，按[安装说明](docs/guide.md#install)安装 udev 规则和辅助程序。脚本安装的版本用 `./install.sh --uninstall` 卸载。
+[支持列表](docs/controllers.md)写明了手柄类型、连接方式和已知限制。使用私有通道时，按[安装说明](docs/guide.md#install)安装 udev 规则和辅助程序。脚本安装的版本用 `./install.sh --uninstall` 卸载。
 
 ## 不弄坏手柄的规则
 

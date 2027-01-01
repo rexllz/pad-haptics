@@ -328,9 +328,13 @@ const USAGE: &str = "pad-haptics <command>
                              the two grip motors of any controller, P in percent, at most 5 s
   ui [--port N] [--pad NAME] [--no-open]
                              a page in the browser for trying every motor by hand
-  listen [--pad NAME] [--max P] [--gain DB] [--delay MS] [--kernel] [--both] [--leave PLACES]
-         [--seconds N] [--stdin] [--dry-run [--coils]] [-- COMMAND ...]
+  listen [--pad NAME] [--max P] [--gain DB] [--delay MS] [--music] [--presses | --no-presses]
+         [--kernel] [--both] [--leave PLACES] [--seconds N] [--stdin] [--dry-run [--coils]]
+         [-- COMMAND ...]
                              what this computer plays, as vibration on the connected controller.
+                             Music is left out once it is recognized, unless --music asks for it.
+                             What follows a press of a button is felt in full and the rest softer.
+                             --presses: the rest not at all. --no-presses: all of it the same.
                              With a command: for as long as that command runs, which is how a
                              game without vibration gets some (in Steam's launch options:
                              pad-haptics listen -- %command%)
