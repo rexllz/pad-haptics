@@ -197,8 +197,11 @@ What to expect:
   in a menu or during a story, it stops vibrating. `--presses` leaves out every sound that no
   press came before, also hits you take. `--no-presses` turns all of this off. It asks the
   kernel how buttons and sticks stand, and keeps nothing of it.
-- Loudness is relative. The loudest thing lately is full strength, so a quiet game and a
-  loud one feel alike. `--max` and `--gain` change how strong it feels.
+- How loud the game is set plays no part: the loudest moment lately counts as full scale,
+  and everything else is measured against it. So the same game feels the same at any
+  volume of its own or in the mixer, and the volume of the output is not in what is heard
+  at all. A game that was turned down is followed at once when it gets louder and over
+  minutes when it gets quieter. `--max` and `--gain` change how strong it feels.
 - A trigger motor only speaks while its trigger is held, when the controller reports that.
   Otherwise the grip on that side takes its part.
 - What a game does through the kernel can be watched, and that is what "a game comes first"
@@ -238,7 +241,8 @@ and never which button it was.
 
 | Name | What it says |
 |---|---|
-| `loud` | The loudest moment of all the sound, in decibels under full scale (-99 is silence) |
+| `loud` | The loudest moment of all the sound as it arrived, in decibels under full scale (-99 is silence) |
+| `boost` | By how many decibels the sound is turned up to bring the loudest moment lately to full scale. The levels below are after it |
 | `low`, `low-kept` | The low end, which goes to the grips, and what was left of it once music and held notes were taken out |
 | `high`, `high-kept` | Everything above 300 Hz, and the sudden starts in it, which are all that goes to the triggers |
 | `music` | How sure it is that music plays, in percent |

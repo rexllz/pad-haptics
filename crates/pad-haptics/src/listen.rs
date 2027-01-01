@@ -12,7 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use haptic_signal::{
-    Answer, Drive, Familiar, FromSound, Heard, Mix, Motor, Place, Strengths, Takes, Touch, Yield,
+    Answer, Drive, Familiar, FromSound, Heard, Level, Mix, Motor, Place, Strengths, Takes, Touch, Yield,
 };
 
 use crate::journal::Journal;
@@ -67,6 +67,8 @@ const TRACE_FROM: f32 = 0.001;
 /// What is heard, shared between the thread that reads the sound and the loop that drives
 /// the motors.
 struct Hearing {
+    /// Brings the sound to one level, however loud the game is set.
+    level: Level,
     sound: FromSound,
     strengths: Strengths,
     /// What every sample is multiplied by.
@@ -100,14 +102,16 @@ struct Waves {
 impl Hearing {
     /// `music`: vibrate to music as well.
     fn new(gain_db: f32, delay_ms: u32, music: bool) -> Hearing {
-        // Leaving music out takes a moment of its own, which is part of the delay asked for.
+        // Levelling and leaving music out each take a moment of their own, which is part of
+        // the delay asked for.
         let (sound, late) = if music {
-            (FromSound::new(RATE), 0)
+            (FromSound::new(RATE), Level::ahead(RATE))
         } else {
-            (FromSound::without_music(RATE), Familiar::ahead(RATE))
+            (FromSound::without_music(RATE), Level::ahead(RATE) + Familiar::ahead(RATE))
         };
         let wait = (u64::from(delay_ms.min(LONGEST_DELAY_MS)) * u64::from(RATE) / 1000) as usize;
         Hearing {
+            level: Level::new(RATE),
             sound,
             strengths: Strengths::new(RATE),
             gain: 10f32.powf(gain_db / 20.0),
@@ -128,12 +132,15 @@ impl Hearing {
         let (samples, _) = self.rest.as_chunks::<SAMPLE_BYTES>();
         let whole = samples.len() * SAMPLE_BYTES;
         for &[l0, l1, l2, l3, r0, r1, r2, r3] in samples {
-            let left = f32::from_ne_bytes([l0, l1, l2, l3]) * self.gain;
-            let right = f32::from_ne_bytes([r0, r1, r2, r3]) * self.gain;
-            let loud = left.abs().max(right.abs());
+            let (left, right) = (f32::from_ne_bytes([l0, l1, l2, l3]), f32::from_ne_bytes([r0, r1, r2, r3]));
+            // How loud it is as it arrives, with what was asked for on top.
+            let loud = left.abs().max(right.abs()) * self.gain;
             if loud.is_finite() {
                 self.loudest = self.loudest.max(loud);
             }
+            // First to the one level, then as much louder or softer as was asked for.
+            let (left, right) = self.level.push(left, right);
+            let (left, right) = (left * self.gain, right * self.gain);
             let (left, right) = if self.wait == 0 {
                 (left, right)
             } else {
@@ -172,15 +179,16 @@ impl Hearing {
             // What still waits belongs to a sound that is over. It must not be felt when
             // the next one starts.
             self.waiting.clear();
+            self.level.rest();
         }
         let arrived = std::mem::take(&mut self.arrived) as f32 / RATE as f32;
         (if fresh { strengths } else { [0.0; 4] }, std::mem::take(&mut self.loudest), arrived)
     }
 
-    /// How loud the sound was since the last look, how much of it became signal, and how
-    /// sure it is that music plays.
-    fn heard(&mut self) -> (Heard, f32) {
-        (self.sound.heard(), self.sound.music())
+    /// How loud the sound was since the last look and how much of it became signal, how
+    /// sure it is that music plays, and by how much the sound is turned up to the one level.
+    fn heard(&mut self) -> (Heard, f32, f32) {
+        (self.sound.heard(), self.sound.music(), self.level.gain())
     }
 
     /// Start giving waveforms to `out`, for `coils` motors.
@@ -561,8 +569,7 @@ impl Session {
     fn traced(
         &self,
         loudest: f32,
-        heard: Heard,
-        music: f32,
+        (heard, music, boost): (Heard, f32, f32),
         strengths: [f32; 4],
     ) -> Option<Vec<(&'static str, f32)>> {
         let touch = self.touched.map(|(touch, _)| touch);
@@ -575,6 +582,7 @@ impl Session {
         let flag = |on: bool| if on { 1.0 } else { 0.0 };
         let mut line = vec![
             ("loud", level_db(loudest)),
+            ("boost", level_db(boost)),
             ("low", level_db(heard.low)),
             ("low-kept", level_db(heard.low_kept)),
             ("high", level_db(heard.high)),
@@ -1058,7 +1066,7 @@ fn follow(
                     session = None;
                     looked = Some(Instant::now());
                 } else if options.trace
-                    && let Some(line) = active.traced(loudest, heard.0, heard.1, strengths)
+                    && let Some(line) = active.traced(loudest, heard, strengths)
                 {
                     journal.values("tick", &line);
                 }
@@ -1457,16 +1465,22 @@ mod tests {
 
         // A controller whose buttons are not looked at, and that cannot tell about a game.
         let mut bench = Bench::new(six(), false, None);
-        assert_eq!(bench.session.traced(0.0, Heard::default(), 0.0, [0.0; 4]), None, "before anything");
+        assert_eq!(
+            bench.session.traced(0.0, (Heard::default(), 0.0, 1.0), [0.0; 4]),
+            None,
+            "before anything"
+        );
         bench.tick([0.0; 4]).unwrap();
-        assert_eq!(bench.session.traced(0.0, Heard::default(), 0.0, [0.0; 4]), None, "silence");
-        assert_eq!(bench.session.traced(TRACE_FROM / 2.0, heard, 0.0, [0.0; 4]), None, "too soft");
-        let line = bench.session.traced(0.5, heard, 0.25, [0.0; 4]).expect("a sound that nothing came of");
+        assert_eq!(bench.session.traced(0.0, (Heard::default(), 0.0, 1.0), [0.0; 4]), None, "silence");
+        assert_eq!(bench.session.traced(TRACE_FROM / 2.0, (heard, 0.0, 1.0), [0.0; 4]), None, "too soft");
+        let line =
+            bench.session.traced(0.5, (heard, 0.25, 1.0), [0.0; 4]).expect("a sound that nothing came of");
         let keys: Vec<&str> = line.iter().map(|(name, _)| *name).collect();
         assert_eq!(
             keys,
             [
                 "loud",
+                "boost",
                 "low",
                 "low-kept",
                 "high",
@@ -1482,21 +1496,27 @@ mod tests {
                 "right-trigger"
             ]
         );
-        let numbers: Vec<f32> = line.iter().take(6).map(|(_, value)| *value).collect();
-        assert_eq!(numbers, [-6.0, -6.0, -26.0, -20.0, -99.0, 25.0]);
+        let numbers: Vec<f32> = line.iter().take(7).map(|(_, value)| *value).collect();
+        assert_eq!(numbers, [-6.0, 0.0, -6.0, -26.0, -20.0, -99.0, 25.0]);
         // The motors still run after the sound: that is worth a line too.
         bench.tick([1.0, 0.0, 0.0, 0.0]).unwrap();
-        let line = bench.session.traced(0.0, Heard::default(), 0.0, [1.0, 0.0, 0.0, 0.0]).unwrap();
+        let line = bench.session.traced(0.0, (Heard::default(), 0.0, 1.0), [1.0, 0.0, 0.0, 0.0]).unwrap();
         assert_eq!(value(&line, "signal-left-grip"), Some(100.0));
         assert_eq!(value(&line, "left-grip"), Some(80.0));
         assert_eq!(value(&line, "right-grip"), Some(0.0));
         // Once it can tell about a game, the line says whether one vibrates.
         *bench.game.borrow_mut() = Some([false; 4]);
         bench.tick([1.0, 0.0, 0.0, 0.0]).unwrap();
-        assert_eq!(value(&bench.session.traced(0.5, heard, 0.0, [0.0; 4]).unwrap(), "game"), Some(0.0));
+        assert_eq!(
+            value(&bench.session.traced(0.5, (heard, 0.0, 1.0), [0.0; 4]).unwrap(), "game"),
+            Some(0.0)
+        );
         *bench.game.borrow_mut() = Some([true, true, false, false]);
         bench.tick([1.0, 0.0, 0.0, 0.0]).unwrap();
-        assert_eq!(value(&bench.session.traced(0.5, heard, 0.0, [0.0; 4]).unwrap(), "game"), Some(1.0));
+        assert_eq!(
+            value(&bench.session.traced(0.5, (heard, 0.0, 1.0), [0.0; 4]).unwrap(), "game"),
+            Some(1.0)
+        );
 
         // A controller whose buttons are looked at: a press, and what it left of the signal.
         let pressed = Rc::new(RefCell::new(false));
@@ -1508,7 +1528,7 @@ mod tests {
         let mut tick = |session: &mut Session| {
             now += TICK;
             session.tick(&hearing, [1.0, 1.0, 0.0, 0.0], TICK.as_secs_f32(), now, now).unwrap();
-            session.traced(0.5, heard, 0.0, [1.0, 1.0, 0.0, 0.0]).unwrap()
+            session.traced(0.5, (heard, 0.0, 1.0), [1.0, 1.0, 0.0, 0.0]).unwrap()
         };
         let before = tick(&mut session);
         assert_eq!(
@@ -1526,7 +1546,7 @@ mod tests {
         // A silent moment with a finger on a button is still a line: it tells who played.
         now += TICK;
         session.tick(&hearing, [0.0; 4], TICK.as_secs_f32(), now, now).unwrap();
-        assert!(session.traced(0.0, Heard::default(), 0.0, [0.0; 4]).is_some());
+        assert!(session.traced(0.0, (Heard::default(), 0.0, 1.0), [0.0; 4]).is_some());
     }
 
     #[test]
@@ -1552,9 +1572,10 @@ mod tests {
         assert_eq!(ticks(false, "plain.jsonl"), Vec::<String>::new());
         let noted = ticks(true, "traced.jsonl");
         assert_eq!(noted.len(), 1, "{noted:?}");
-        // Half of full scale at 60 Hz: loud, all of it low, and the grips are told.
+        // Half of full scale at 60 Hz is turned up to full scale: all of it is low, and the
+        // grips are told.
         assert!(
-            noted[0].contains("\"name\":\"tick\",\"loud\":-6,\"low\":-6,\"low-kept\":-6,"),
+            noted[0].contains("\"name\":\"tick\",\"loud\":-6,\"boost\":6,\"low\":0,\"low-kept\":0,"),
             "{}",
             noted[0]
         );
@@ -1633,7 +1654,12 @@ mod tests {
             Ok(Box::new(Fake { log: Rc::clone(&log), on_poll: Some(on_poll), ..fake(six()) }))
         };
         assert_eq!(follow(&hearing, &options(None), &mut Journal::off(), &mut open, None), Ok(()));
-        assert_eq!(*log.borrow(), ["apply [80, 80, 0, 0, 0, 0]", "stop"]);
+        // The grips follow the low tone. Its start, which is there at once, may tick in
+        // the triggers.
+        let log = log.borrow();
+        assert_eq!(log.len(), 2, "{log:?}");
+        assert!(log[0].starts_with("apply [80, 80, ") && log[0].ends_with(", 0, 0]"), "{log:?}");
+        assert_eq!(log[1], "stop");
     }
 
     #[test]
@@ -1985,7 +2011,11 @@ mod tests {
         for piece in 0..8 {
             bench.hear(&low_piece(piece));
         }
-        assert!(applied(&bench.log()).iter().all(|l| l == &[0, 0, 0, 0]), "{:?}", bench.log());
+        // The coils play it and are given no level. Its start, which is there at once, is
+        // all that the triggers get of it.
+        let levels = applied(&bench.log());
+        assert!(levels.iter().all(|l| l[0] == 0 && l[1] == 0), "{:?}", bench.log());
+        assert!(levels.iter().skip(1).all(|l| l == &[0, 0, 0, 0]), "{:?}", bench.log());
         assert!(peak(&bench.played()) > 0.5);
     }
 

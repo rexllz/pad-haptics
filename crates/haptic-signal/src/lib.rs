@@ -8,6 +8,7 @@
 //!
 //! The steps, each its own type:
 //!
+//! - [`Level`] brings what a game plays to one level, however loud the game is set.
 //! - [`FromSound`] makes the signal from what a game plays, the one source every game has.
 //! - [`Familiar`] tells it which part of the sound is music, by what repeats.
 //! - [`Strikes`] tells it what is struck and what is held, a drum or a shot from a note.
@@ -200,6 +201,74 @@ impl Side {
         let before = self.before.run(upper.abs());
         let open = if now > QUIET { (1.0 - SUDDEN * before / now).clamp(0.0, 1.0) } else { 0.0 };
         (body, upper * open, upper)
+    }
+}
+
+/// The most a quiet sound is turned up, in decibels.
+const MOST_BOOST_DB: f64 = 40.0;
+/// How fast the loudest moment is forgotten: 3 dB in a minute. A quiet scene lasts minutes
+/// and must stay quiet, while a game that was turned down has to be followed in the end.
+const LEVEL_FORGET_DB_PER_SECOND: f64 = 0.05;
+
+/// One level for every game.
+///
+/// How loud a game plays is a setting: its own volume, and the volume it has in the mixer.
+/// What is felt must not depend on it. So the loudest moment lately is brought to full
+/// scale and everything else with it, which keeps what is soft and what is loud within a
+/// game as it is. Every later step can then compare with fixed levels.
+///
+/// A louder moment is known a little ahead, so that it comes out whole and not pressed
+/// flat while it rises: the sound comes [`Level::ahead`] samples late. A quieter time is
+/// followed slowly. Nothing is turned up by more than [`MOST_BOOST_DB`], so that the noise
+/// of a silent scene stays noise.
+#[derive(Debug, Clone)]
+pub struct Level {
+    /// The loudest sample lately, never less than what the most boost allows for.
+    top: f64,
+    /// What `top` is multiplied by with every sample.
+    forget: f64,
+    /// Sound that waits until what follows it is known.
+    held: VecDeque<(f32, f32)>,
+}
+
+impl Level {
+    pub fn new(rate: u32) -> Level {
+        Level {
+            top: Level::lowest_top(),
+            forget: 10f64.powf(-LEVEL_FORGET_DB_PER_SECOND / 20.0 / f64::from(rate)),
+            held: vec![(0.0, 0.0); Level::ahead(rate)].into(),
+        }
+    }
+
+    /// How many samples late the sound comes out: 10 ms, a quarter of the slowest wave a
+    /// hand can feel.
+    pub fn ahead(rate: u32) -> usize {
+        (rate / 100) as usize
+    }
+
+    fn lowest_top() -> f64 {
+        10f64.powf(-MOST_BOOST_DB / 20.0)
+    }
+
+    /// One sample of stereo sound in, an earlier one at the one level out.
+    pub fn push(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let loud = left.abs().max(right.abs());
+        let loud = if loud.is_finite() { f64::from(loud.min(LOUDEST_SAMPLE)) } else { 0.0 };
+        self.top = (self.top * self.forget).max(Level::lowest_top()).max(loud);
+        self.held.push_back((left, right));
+        let (left, right) = self.held.pop_front().unwrap_or_default();
+        let gain = self.gain();
+        (left * gain, right * gain)
+    }
+
+    /// Forget the sound that still waits: it belongs to something that is over.
+    pub fn rest(&mut self) {
+        self.held.iter_mut().for_each(|sample| *sample = (0.0, 0.0));
+    }
+
+    /// What every sample is multiplied by right now.
+    pub fn gain(&self) -> f32 {
+        (1.0 / self.top) as f32
     }
 }
 
@@ -1518,6 +1587,115 @@ mod tests {
         let sound = joined(&[silence(0.2), swell(220.0, 0.3, 0.08, 1.0)]);
         let out = coil_of(&both(&sound));
         assert_eq!(peak(&out), 0.0);
+    }
+
+    /// The strength of every place in every tick of a sound that went through [`Level`].
+    fn levelled_strengths(sound: &[f32]) -> Vec<[f32; 4]> {
+        let (mut level, mut from, mut strengths) =
+            (Level::new(RATE), FromSound::new(RATE), Strengths::new(RATE));
+        sound
+            .chunks(TICK)
+            .map(|tick| {
+                for &sample in tick {
+                    let (left, right) = level.push(sample, sample);
+                    strengths.push(from.push(left, right));
+                }
+                strengths.take()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn how_loud_a_game_is_set_does_not_change_what_is_felt() {
+        // Hits and a rumble, soft ones and loud ones, as a game at full volume plays them.
+        let game = joined(&[
+            hit(60.0, 0.9),
+            silence(0.3),
+            hit(1_500.0, 0.6),
+            tone(50.0, 0.3, 1.0),
+            hit(60.0, 0.1),
+            silence(0.3),
+            hit(2_000.0, 0.05),
+            silence(0.3),
+        ]);
+        let full = levelled_strengths(&game);
+        assert!(full.iter().any(|tick| tick[0] > 0.9) && full.iter().any(|tick| tick[2] > 0.5), "it is felt");
+        // The same game turned down by 20 and by 34 dB, and turned up by 6.
+        for volume in [0.1, 0.02, 2.0] {
+            let turned: Vec<f32> = game.iter().map(|sample| sample * volume).collect();
+            for (at, (felt, expected)) in levelled_strengths(&turned).iter().zip(&full).enumerate() {
+                for place in 0..4 {
+                    assert!(
+                        (felt[place] - expected[place]).abs() < 0.02,
+                        "volume {volume}, tick {at}, place {place}: {} and not {}",
+                        felt[place],
+                        expected[place]
+                    );
+                }
+            }
+        }
+        // Without the step the game that was turned down is hardly felt: that is what it is for.
+        let mut plain = (FromSound::new(RATE), Strengths::new(RATE));
+        let mut most: f32 = 0.0;
+        for tick in game.chunks(TICK) {
+            for &sample in tick {
+                plain.1.push(plain.0.push(sample * 0.1, sample * 0.1));
+            }
+            most = most.max(plain.1.take()[0]);
+        }
+        assert!(most < 0.8, "{most}");
+    }
+
+    #[test]
+    fn a_quiet_time_stays_quiet_and_silence_is_not_turned_up_without_end() {
+        let mut level = Level::new(RATE);
+        // The loudest that comes out of a sound, once what was before it has come out.
+        let play = |level: &mut Level, sound: Vec<f32>| {
+            let out: Vec<f32> = sound.into_iter().map(|sample| level.push(sample, sample).0.abs()).collect();
+            out[Level::ahead(RATE)..].iter().copied().fold(0.0, f32::max)
+        };
+        // Before anything was heard a faint sound is turned up by the most there is, 40 dB.
+        assert!((level.gain() - 100.0).abs() < 0.01, "{}", level.gain());
+        let faint = play(&mut level, tone(100.0, 0.001, 0.1));
+        assert!((0.09..0.11).contains(&faint), "{faint}");
+        // A loud moment comes out at full scale, also one beyond it.
+        let loud = play(&mut level, tone(100.0, 0.5, 0.1));
+        assert!((0.99..1.01).contains(&loud), "{loud}");
+        let beyond = play(&mut level, tone(100.0, 2.0, 0.1));
+        assert!((0.99..1.01).contains(&beyond), "{beyond}");
+        // Ten seconds of a quiet scene after it are still as quiet as they were played.
+        let quiet = play(&mut level, tone(100.0, 0.02, 10.0));
+        assert!((0.0099..0.0107).contains(&quiet), "{quiet}");
+        // Over minutes it is followed: 3 dB in one.
+        play(&mut level, tone(100.0, 0.02, 50.0));
+        assert!((0.68..0.74).contains(&level.gain()), "{}", level.gain());
+        // What is not a number changes nothing.
+        let before = level.gain();
+        level.push(f32::NAN, f32::INFINITY);
+        assert!((level.gain() - before).abs() < 0.001);
+        // A sound that is over does not come out with the next one.
+        play(&mut level, tone(100.0, 0.5, 0.1));
+        level.rest();
+        let after = play(&mut level, silence(0.1));
+        assert_eq!(after, 0.0);
+        let out: Vec<f32> = silence(0.02).into_iter().map(|sample| level.push(sample, sample).0).collect();
+        assert!(out.iter().all(|sample| *sample == 0.0));
+    }
+
+    #[test]
+    fn a_sound_that_rises_comes_out_whole() {
+        // The first wave of a low hit, at any volume: it must not be pressed flat on its
+        // way up, which would be felt as a click in the triggers.
+        for volume in [1.0, 0.05] {
+            let mut level = Level::new(RATE);
+            let sound = joined(&[tone(60.0, 0.8 * volume, 0.1), silence(0.02)]);
+            let out: Vec<f32> = sound.iter().map(|&sample| level.push(sample, sample).0).collect();
+            let late = Level::ahead(RATE);
+            for (at, &sample) in sound.iter().enumerate().take(samples(0.1)) {
+                let expected = sample / (0.8 * volume);
+                assert!((out[at + late] - expected).abs() < 0.001, "volume {volume}, sample {at}");
+            }
+        }
     }
 
     #[test]
