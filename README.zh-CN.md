@@ -13,7 +13,7 @@
   <a href="README.md">English</a> ·
   <a href="#快速开始">上手</a> ·
   <a href="docs/controllers.md">支持列表</a> ·
-  <a href="https://rexllz.github.io/pad-haptics/">演示</a>
+  <a href="https://rexllz.github.io/pad-haptics/zh.html">演示</a>
 </p>
 
 ## pad-haptics 是什么？

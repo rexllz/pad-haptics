@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="把游戏声音变成手柄震动，适用于支持的手柄。游戏自己在控制马达时，以游戏的震动为准。">
+<title>pad-haptics · 在 Linux 上把游戏声音变成手柄震动</title>
+<link rel="canonical" href="https://rexllz.github.io/pad-haptics/zh.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rexllz.github.io/pad-haptics/zh.html">
+<meta property="og:title" content="pad-haptics · 在 Linux 上把游戏声音变成手柄震动">
+<meta property="og:description" content="把游戏声音变成手柄震动，适用于支持的手柄。游戏自己在控制马达时，以游戏的震动为准。">
+<meta property="og:image" content="https://rexllz.github.io/pad-haptics/preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="pad-haptics：一幅手柄线条图，标出会震动的位置">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" hreflang="en" href="https://rexllz.github.io/pad-haptics/">
+<link rel="alternate" hreflang="zh-Hans" href="https://rexllz.github.io/pad-haptics/zh.html">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header>
+  <a class="brand" href="zh.html"><img src="logo.svg" alt="" width="40" height="40">pad-haptics</a>
+  <nav><a href="#feel">能感觉到什么</a><a href="#start">快速开始</a><a href="#motors">马达测试</a><a href="#status">支持情况</a><a href="#install">安装</a><a href="index.html" lang="en" hreflang="en">English</a><a href="https://github.com/rexllz/pad-haptics">GitHub ↗</a></nav>
+</header>
+<main id="main">
+  <div class="hero">
+    <h1>在 Linux 上把游戏声音变成手柄震动</h1>
+    <p class="slogan">游戏没做的震动，也能感觉到。</p>
+    <p>pad-haptics 把游戏声音变成手柄震动。没有震动的游戏能用，游戏用不到的马达也能用上。游戏自己在控制马达时，以游戏的震动为准。能用哪些马达，要看手柄。</p>
+    <p class="links"><a class="button" href="#start">开始使用</a><a href="#status">支持情况</a><a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md">使用指南（英文）</a></p>
+  </div>
+  <fieldset>
+    <legend>模拟图：哪些马达在震</legend>
+    <div class="switch"><input type="radio" name="scene" id="s0" checked><label for="s0">两个握把</label><input type="radio" name="scene" id="s1"><label for="s1">四个位置</label><input type="radio" name="scene" id="s2"><label for="s2">游戏在震</label></div>
+    <figure class="v0"><svg viewBox="60 -38 520 360" role="img" aria-label="两个握把跟随声音震动，扳机不可用"><g class="body"><path d="M170 78Q166 24 199 24Q232 24 234 74"/><path d="M406 74Q408 24 441 24Q474 24 470 78"/><path d="M171 230Q135 279 122 226L153 109Q166 69 221 84L263 97H377L419 84Q474 69 487 109L518 226Q505 279 469 230L413 184H227Z"/><path d="M206 113h14v13h13v14h-13v13h-14v-13h-13v-14h13z"/><circle cx="270" cy="158" r="15"/><circle cx="370" cy="158" r="15"/><circle cx="427" cy="116" r="6"/><circle cx="443" cy="132" r="6"/><circle cx="427" cy="148" r="6"/><circle cx="411" cy="132" r="6"/></g><g class="off"><circle class="dot" cx="199" cy="46" r="8"/><text x="199" y="-16" text-anchor="middle">左扳机<tspan x="199" dy="1.25em">不可用</tspan></text></g><g class="off"><circle class="dot" cx="441" cy="46" r="8"/><text x="441" y="-16" text-anchor="middle">右扳机<tspan x="441" dy="1.25em">不可用</tspan></text></g><g class="on"><circle class="ring" cx="178" cy="205" r="17"/><circle class="dot" cx="178" cy="205" r="8"/><text x="146" y="290" text-anchor="middle">左握把<tspan x="146" dy="1.25em">跟随声音</tspan></text></g><g class="on"><circle class="ring" cx="462" cy="205" r="17"/><circle class="dot" cx="462" cy="205" r="8"/><text x="494" y="290" text-anchor="middle">右握把<tspan x="494" dy="1.25em">跟随声音</tspan></text></g></svg><figcaption>橙色是正在震动的两个握把。这个例子里，灰色的扳机位置不可用。</figcaption></figure>
+    <figure class="v1"><svg viewBox="60 -38 520 360" role="img" aria-label="握把和扳机都跟随声音震动"><g class="body"><path d="M170 78Q166 24 199 24Q232 24 234 74"/><path d="M406 74Q408 24 441 24Q474 24 470 78"/><path d="M171 230Q135 279 122 226L153 109Q166 69 221 84L263 97H377L419 84Q474 69 487 109L518 226Q505 279 469 230L413 184H227Z"/><path d="M206 113h14v13h13v14h-13v13h-14v-13h-13v-14h13z"/><circle cx="270" cy="158" r="15"/><circle cx="370" cy="158" r="15"/><circle cx="427" cy="116" r="6"/><circle cx="443" cy="132" r="6"/><circle cx="427" cy="148" r="6"/><circle cx="411" cy="132" r="6"/></g><g class="on"><circle class="ring" cx="199" cy="46" r="17"/><circle class="dot" cx="199" cy="46" r="8"/><text x="199" y="-16" text-anchor="middle">左扳机<tspan x="199" dy="1.25em">跟随声音</tspan></text></g><g class="on"><circle class="ring" cx="441" cy="46" r="17"/><circle class="dot" cx="441" cy="46" r="8"/><text x="441" y="-16" text-anchor="middle">右扳机<tspan x="441" dy="1.25em">跟随声音</tspan></text></g><g class="on"><circle class="ring" cx="178" cy="205" r="17"/><circle class="dot" cx="178" cy="205" r="8"/><text x="146" y="290" text-anchor="middle">左握把<tspan x="146" dy="1.25em">跟随声音</tspan></text></g><g class="on"><circle class="ring" cx="462" cy="205" r="17"/><circle class="dot" cx="462" cy="205" r="8"/><text x="494" y="290" text-anchor="middle">右握把<tspan x="494" dy="1.25em">跟随声音</tspan></text></g></svg><figcaption>这个例子里，两个握把和两个扳机都跟随游戏声音震动。</figcaption></figure>
+    <figure class="v2"><svg viewBox="60 -38 520 360" role="img" aria-label="左握把由游戏控制，其余三处跟随声音"><g class="body"><path d="M170 78Q166 24 199 24Q232 24 234 74"/><path d="M406 74Q408 24 441 24Q474 24 470 78"/><path d="M171 230Q135 279 122 226L153 109Q166 69 221 84L263 97H377L419 84Q474 69 487 109L518 226Q505 279 469 230L413 184H227Z"/><path d="M206 113h14v13h13v14h-13v13h-14v-13h-13v-14h13z"/><circle cx="270" cy="158" r="15"/><circle cx="370" cy="158" r="15"/><circle cx="427" cy="116" r="6"/><circle cx="443" cy="132" r="6"/><circle cx="427" cy="148" r="6"/><circle cx="411" cy="132" r="6"/></g><g class="on"><circle class="ring" cx="199" cy="46" r="17"/><circle class="dot" cx="199" cy="46" r="8"/><text x="199" y="-16" text-anchor="middle">左扳机<tspan x="199" dy="1.25em">跟随声音</tspan></text></g><g class="on"><circle class="ring" cx="441" cy="46" r="17"/><circle class="dot" cx="441" cy="46" r="8"/><text x="441" y="-16" text-anchor="middle">右扳机<tspan x="441" dy="1.25em">跟随声音</tspan></text></g><g class="game"><circle class="ring" cx="178" cy="205" r="17"/><circle class="dot" cx="178" cy="205" r="8"/><text x="146" y="290" text-anchor="middle">左握把<tspan x="146" dy="1.25em">由游戏控制</tspan></text></g><g class="on"><circle class="ring" cx="462" cy="205" r="17"/><circle class="dot" cx="462" cy="205" r="8"/><text x="494" y="290" text-anchor="middle">右握把<tspan x="494" dy="1.25em">跟随声音</tspan></text></g></svg><figcaption>蓝色的左握把由游戏控制，其余三处由声音补上。</figcaption></figure>
+  </fieldset>
+
+  <section id="feel">
+    <h2>能感觉到什么</h2>
+    <dl>
+      <div><dt>枪声、撞击和低音</dt><dd>90 Hz 以下的声音给握把，左声道给左边，右声道给右边。突然响起的声音，开头那一下给扳机。只有两个马达的手柄，重的那个负责低音，轻的那个负责突然的声音。</dd></div>
+      <div><dt>你自己的操作最明显</dt><dd>按下按键或扳机后三分之一秒内的声音，按全部强度震动，其他声音不到一半。</dd></div>
+      <div><dt>着火、下雨、引擎</dt><dd>这些声音没有低频，也没有突然的开头，同样能感觉到，是轻而持续的震动。</dd></div>
+      <div><dt>音乐不震</dt><dd>音乐会重复，认出来以后就不再跟着震。需要几秒到几分钟，有些音乐一直认不出来。</dd></div>
+      <div><dt>音量不影响手感</dt><dd>以最近最响的一刻为满格，所以游戏音量开大开小，震动都一样。</dd></div>
+      <div><dt>游戏自己的震动优先</dt><dd>游戏在震某个马达时，声音信号不碰它，中间的短暂停顿也会等。游戏没用到的位置才由声音补上。</dd></div>
+      <div><dt>没人碰就停</dt><dd>手柄四秒没有操作，比如在菜单里或看剧情时，就停止震动。</dd></div>
+    </dl>
+  </section>
+
+  <section id="start">
+    <h2>快速开始</h2>
+    <div>
+      <p>需要 Linux、Cargo 和 Rust 1.89 或更高版本。跟随声音震动还需要 PipeWire 和 <code>pw-record</code>。以下命令都不用 root。</p>
+      <pre><code>cargo install --locked --git https://github.com/rexllz/pad-haptics pad-haptics
+pad-haptics probe
+pad-haptics listen --kernel --max 30</code></pre>
+      <p><code>probe</code> 列出手柄和它支持的功能，不会启动马达。然后放一段声音：最后一条命令让手柄跟随电脑上的所有声音震动，强度最高 30%。按 <kbd>Ctrl</kbd>+<kbd>C</kbd> 停止。卸载用 <code>cargo uninstall pad-haptics</code>。</p>
+      <h3>在 Steam 里</h3>
+      <pre><code>pad-haptics listen -- %command%</code></pre>
+      <p>给<a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#a-game-that-has-no-vibration">没有震动的游戏</a>填上这条启动选项，它会跟着游戏一起启动和退出。</p>
+    </div>
+  </section>
+
+  <section id="motors">
+    <h2>逐个测试马达</h2>
+    <div class="with-picture">
+      <div><p>这条命令在你的电脑上打开一个页面，每个马达一张卡片。可以按住或点一下让它震，调强度，再标出你在哪里感觉到了。</p><p>用它确认你真正感觉到的震动。设备接受了命令，不等于马达真的转了。</p><pre><code>pad-haptics ui</code></pre><p>松手或关掉页面，马达就停，最长也只震五秒。别的电脑和别的网页都连不上它。</p></div>
+      <a href="motor-test.png"><img src="motor-test.png" width="1000" height="1400" alt="马达测试页：左右扳机和左右握把各有一张卡片，带强度滑块、Pulse 和 Hold 按钮，以及感觉位置的标记"></a>
+    </div>
+  </section>
+
+  <section id="model">
+    <h2>识别声音的模型</h2>
+    <div>
+      <p>可选，实验性。没有它，pad-haptics 分不清倒水声和镲片。<code>./install.sh --model</code> 会加上一个小模型，在你自己的处理器上识别听到的声音。</p>
+      <dl>
+      <div><dt>倒水、吸尘器</dt><dd>在录音上，被放行的时间是没有模型时的两到三倍。</dd></div>
+      <div><dt>音乐、歌声、说话</dt><dd>被误放行的时间从 9%–43% 降到 1%–3%。</dd></div>
+      <div><dt>笑声和哭声</dt><dd>被放行的次数比没有模型时多。</dd></div>
+      <div><dt>代价</dt><dd>下载 22 MB；大约每秒运行一次，单核耗时几毫秒。</dd></div>
+      <div><dt>会记住什么</dt><dd>只记声音形状的十二个数字，不保存声音。听过的声音半秒内就能认出来。</dd></div>
+      </dl>
+      <p>以上数字来自十类音效、音乐和说话的录音，还没有针对游戏调校。<a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#naming-kinds-of-sound">保存了什么、怎么关闭（英文）</a></p>
+    </div>
+  </section>
+
+  <section id="status">
+    <h2>支持情况</h2>
+    <div>
+      <table>
+        <tr><th scope="row">发现手柄、驱动自带的两个马达</th><td>支持</td></tr>
+        <tr><th scope="row">跟着声音震动</th><td>支持，用的是这两个马达</td></tr>
+        <tr><th scope="row">排除音乐</th><td>支持会重复的音乐，最多需要几分钟识别</td></tr>
+        <tr><th scope="row">着火、下雨、引擎等持续的噪声</th><td>支持明显是噪声的声音，震动较轻</td></tr>
+        <tr><th scope="row">用本地模型识别声音种类</th><td>实验性</td></tr>
+        <tr><th scope="row">扳机里的马达（厂商私有通道）</th><td>支持带四马达通道的手柄</td></tr>
+        <tr><th scope="row">握把和扳机里的线圈</th><td>实验性</td></tr>
+        <tr><th scope="row">虚拟手柄 <code>stand-in</code></th><td>实验性</td></tr>
+      </table>
+      <p>支持的功能因手柄和连接方式而异，<a href="https://github.com/rexllz/pad-haptics/blob/main/docs/controllers.md">支持列表（英文）</a>写明了每种手柄的连接方式和已知限制。这个网页不会访问任何硬件。</p>
+    </div>
+  </section>
+
+  <section id="options">
+    <h2>常用选项</h2>
+    <dl>
+      <div><dt><code>listen --music</code></dt><dd>音乐也跟着震。</dd></div>
+      <div><dt><code>listen --presses</code></dt><dd>只震你按键之后马上响起的声音。</dd></div>
+      <div><dt><code>listen --delay 150</code></dt><dd>晚 150 毫秒再震，适合声音有延迟的蓝牙耳机。</dd></div>
+      <div><dt><code>listen --leave triggers</code></dt><dd>不补扳机，也可以写握把或某一个位置。</dd></div>
+      <div><dt><code>listen --max 60</code></dt><dd>所有马达最高 60%，默认是 80%。</dd></div>
+      <div><dt><code>listen --dry-run</code></dt><dd>不接手柄，只显示会发给马达的强度。</dd></div>
+      <div><dt><code>listen --trace</code></dt><dd>把每一刻的数值记下来，用来查某个声音为什么没震。</dd></div>
+      <div><dt><code>rest</code></dt><dd>让所有手柄回到原来的状态。</dd></div>
+    </dl>
+  </section>
+
+  <section id="safe">
+    <h2>不弄坏手柄的规则</h2>
+    <ul>
+      <li>不碰固件、配对、校准和已保存的设置。</li>
+      <li>只发有出处的指令，从不扫描其他指令。</li>
+      <li>没有发送任意字节的选项。</li>
+      <li>退出、按 <kbd>Ctrl</kbd>+<kbd>C</kbd> 或出错时，马达都会停。意外崩溃后运行 <code>pad-haptics rest</code>。</li>
+      <li><a href="https://github.com/rexllz/pad-haptics/blob/main/docs/design.md#rules-that-keep-a-controller-safe">完整规则（英文）</a>每一条都有测试。</li>
+    </ul>
+  </section>
+
+  <section id="install">
+    <h2>要用扳机里的马达</h2>
+    <div>
+      <p>只用两个标准马达，上面的 Cargo 命令就够了。厂商私有通道后面的马达，要用这个脚本再装一条可选的 udev 规则，中间会要一次 root 权限。</p>
+      <pre><code>git clone https://github.com/rexllz/pad-haptics
+cd pad-haptics
+./install.sh</code></pre>
+      <p>装上规则后，<strong>你运行的每个程序</strong>都能和手柄的私有通道通信。请先看<a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#what-the-rule-does">它开放了什么（英文）</a>，不想装就用 <code>./install.sh --user-only</code>。</p>
+      <p><code>./install.sh --uninstall</code> 会全部删除。</p>
+    </div>
+  </section>
+</main>
+<footer><span>Copyright (c) 2026 <a href="https://github.com/rexllz">rexllz</a> · <a href="LICENSE.txt">MIT</a></span><span>非官方项目，与手柄厂商无关。</span><a href="https://github.com/rexllz/pad-haptics/tree/main/site">网页源码 ↗</a></footer>
+</body>
+</html>
