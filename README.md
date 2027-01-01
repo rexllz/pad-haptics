@@ -23,7 +23,7 @@ vibration for games without rumble. Try each motor in a local
 
 ## Quick start
 
-Use Linux with Rust 1.88 or later and Cargo. Audio-driven vibration also
+Use Linux with Rust 1.89 or later and Cargo. Audio-driven vibration also
 needs PipeWire and `pw-record`. The first check requires no root access.
 
 ```sh
@@ -64,11 +64,37 @@ the page.
 | Finding controllers, and the two motors every driver offers | Yes |
 | Vibration from sound, `listen` | Yes, through those two motors |
 | Leaving out music, in `listen` | Yes, for music that repeats. It [takes up to a few minutes](docs/guide.md#a-game-that-has-no-vibration) |
+| Sounds that go on, such as a fire, rain or an engine, in `listen` | Yes, softly, for sounds that are plainly noise |
+| Naming kinds of sound with a local model, in `listen` | Experimental. See [below](#sounds-that-go-on-and-a-model-that-names-them) |
 | Motors in the triggers, over the maker's own channel | On controllers with a four-motor channel |
 | Coils in the grips and triggers, and the virtual controller `stand-in` | Experimental |
 
 [Controllers and protocols](docs/controllers.md) lists the controllers, how each one is
 reached and the known limits.
+
+## Sounds that go on, and a model that names them
+
+A fire, rain, an engine or a pot that boils has no low end and no sudden start, so a rule
+that waits for a thump or a hit feels nothing of it. `listen` measures the grain of a sound
+instead: what is noise with no pitch that stands out reaches the grips as a soft, steady
+rumble, and music or a voice does not.
+
+Grain alone cannot tell poured water from a cymbal. With `./install.sh --model` a small
+model names what it hears, on your own processor:
+
+- It looks at the last two seconds about once a second, which takes a few thousandths of a
+  second on one core. It is written out by hand in Rust and needs no other software.
+- When it finds an effect, a sound that is less plainly noise is let through as well. When
+  it finds none, the way is closed, which keeps music and speech out from the first seconds.
+- What it said of a sound is remembered by the sound's shape, twelve numbers. The next time
+  that sound plays it is known within half a second, and the model is asked less often.
+
+On recordings of ten kinds of effect, of music and of speech, poured water and a vacuum
+cleaner were let through two to three times as long with the model, and music, singing and
+speech got through 1 to 3 percent of the time instead of 9 to 43. Laughter and crying got
+through more often than without it. It is experimental: it has been measured on recordings,
+not tuned on games. [The guide](docs/guide.md#naming-kinds-of-sound)
+says what is stored and how to turn it off.
 
 ## Install or remove
 
@@ -83,7 +109,9 @@ cd pad-haptics
 
 The rule lets **every program you run** talk to your controller's private channel. Read
 [what it opens](docs/guide.md#what-the-rule-does) first, or use `./install.sh --user-only`
-to skip it. `./install.sh --uninstall` removes everything.
+to skip it. Add `--model` to either to fetch the [model](#sounds-that-go-on-and-a-model-that-names-them)
+as well: 22 MB from its publishers, checked against fixed sums. `./install.sh --uninstall`
+removes everything.
 
 ## What keeps a controller safe
 
@@ -105,6 +133,10 @@ to skip it. `./install.sh --uninstall` removes everything.
 ## Licence
 
 [MIT](LICENSE).
+
+The optional model is CED-Tiny by Heinrich Dinkel, Yongqing Wang, Zhiyong Yan, Junbo Zhang
+and Yujun Wang ("CED: Consistent ensemble distillation for audio tagging", 2024), under the
+Apache License 2.0. It is fetched from its publishers and is not part of this repository.
 
 Copyright (c) 2026 rexllz. Keep the license notice when you redistribute the code.
 If you build on it, please credit it with a link:

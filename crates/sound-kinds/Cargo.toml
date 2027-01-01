@@ -1,0 +1,10 @@
+[package]
+name = "sound-kinds"
+description = "Names the kinds of sound in a piece of audio with a small model that runs on the processor, written out by hand"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]

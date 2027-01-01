@@ -12,6 +12,8 @@
 //! - [`FromSound`] makes the signal from what a game plays, the one source every game has.
 //! - [`Familiar`] tells it which part of the sound is music, by what repeats.
 //! - [`Strikes`] tells it what is struck and what is held, a drum or a shot from a note.
+//! - [`Texture`] tells it what goes on and can be felt all the same, a fire or rain, and
+//!   [`Remembered`] keeps what was said of a sound for the next time it plays.
 //! - [`Strengths`] reduces the signal to "how strong" for motors that know nothing else.
 //! - [`Answer`] makes what follows a press of a button stronger than the rest.
 //! - [`Yield`] leaves a place to the game while the game itself drives it.
@@ -25,9 +27,11 @@
 
 mod familiar;
 mod strikes;
+mod texture;
 
 pub use familiar::Familiar;
 pub use strikes::Strikes;
+pub use texture::{Remembered, SHAPE_RANGES, Shape, Texture};
 
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -166,6 +170,9 @@ const SUDDEN: f32 = 2.0;
 const QUIET: f32 = 0.003;
 /// Samples are limited to this before they reach a filter, whatever a source sends.
 const LOUDEST_SAMPLE: f32 = 4.0;
+/// How much of a sound that goes on reaches the grips, as a share of its waveform above the
+/// low end: enough to be felt, and well under a hit.
+const TEXTURE: f32 = 0.5;
 
 /// One channel of sound on its way to one side of the controller.
 #[derive(Debug, Clone, Copy)]
@@ -285,6 +292,10 @@ pub struct Heard {
     pub high: f32,
     /// What of it went on to the triggers: the sudden starts.
     pub high_kept: f32,
+    /// What of it went on to the grips, as a sound that goes on.
+    pub texture: f32,
+    /// How much of it is noise now, 0 to 1.
+    pub noise: f32,
 }
 
 /// Sound to the signal.
@@ -300,7 +311,7 @@ pub struct Heard {
 #[derive(Debug, Clone)]
 pub struct FromSound {
     sides: [Side; SIDES],
-    music: Option<(Familiar, Strikes)>,
+    music: Option<(Familiar, Strikes, Texture)>,
     /// Sound that is held back until it is known whether it is new.
     held: VecDeque<(f32, f32)>,
     /// How loud it was since the last [`FromSound::heard`].
@@ -321,7 +332,7 @@ impl FromSound {
     /// The same without the music in it. The signal comes [`Familiar::ahead`] samples late.
     pub fn without_music(rate: u32) -> FromSound {
         FromSound {
-            music: Some((Familiar::new(rate), Strikes::new(rate))),
+            music: Some((Familiar::new(rate), Strikes::new(rate), Texture::new(rate))),
             held: vec![(0.0, 0.0); Familiar::ahead(rate)].into(),
             ..FromSound::new(rate)
         }
@@ -329,15 +340,35 @@ impl FromSound {
 
     /// How sure it is that music plays and is left out, 0 to 1.
     pub fn music(&self) -> f32 {
-        self.music.as_ref().map_or(0.0, |(familiar, _)| familiar.music())
+        self.music.as_ref().map_or(0.0, |(familiar, ..)| familiar.music())
+    }
+
+    /// How much the sound above the low end is noise, 0 to 1.
+    pub fn noise(&self) -> f32 {
+        self.music.as_ref().map_or(0.0, |(.., texture)| texture.noise())
+    }
+
+    /// How the sound of the last half second is spread over the pitches. Nothing while it
+    /// is quiet, and nothing when music is not left out.
+    pub fn shape(&self) -> Option<Shape> {
+        self.music.as_ref().and_then(|(.., texture)| texture.shape())
+    }
+
+    /// What is known from elsewhere of the sound that plays now: see [`Texture::believe`].
+    pub fn believe(&mut self, said: Option<bool>) {
+        if let Some((.., texture)) = &mut self.music {
+            texture.believe(said);
+        }
     }
 
     /// One sample of stereo sound in, one instant of the signal out.
     pub fn push(&mut self, left: f32, right: f32) -> Frame {
-        let (mut sound, mut new) = ((left, right), [1.0; 2]);
-        if let Some((familiar, strikes)) = &mut self.music {
+        let (mut sound, mut new, mut goes_on) = ((left, right), [1.0; 2], 0.0);
+        if let Some((familiar, strikes, texture)) = &mut self.music {
             let middle = (left + right) / 2.0;
             new = familiar.push(middle);
+            // What repeats is music, however much of it is noise.
+            goes_on = texture.push(middle) * new[1] * TEXTURE;
             let struck = strikes.push(middle, familiar.music());
             new = [new[0] * struck[0], new[1] * struck[1]];
             self.held.push_back(sound);
@@ -345,20 +376,28 @@ impl FromSound {
         }
         let (left_grip, left_trigger, left_upper) = self.sides[0].run(sound.0);
         let (right_grip, right_trigger, right_upper) = self.sides[1].run(sound.1);
-        let frame = [left_grip * new[0], right_grip * new[0], left_trigger * new[1], right_trigger * new[1]];
+        let (left_on, right_on) = (left_upper * goes_on, right_upper * goes_on);
+        let frame = [
+            left_grip * new[0] + left_on,
+            right_grip * new[0] + right_on,
+            left_trigger * new[1],
+            right_trigger * new[1],
+        ];
         let highest = |so_far: f32, left: f32, right: f32| so_far.max(left.abs()).max(right.abs());
         self.heard = Heard {
             low: highest(self.heard.low, left_grip, right_grip),
-            low_kept: highest(self.heard.low_kept, frame[0], frame[1]),
+            low_kept: highest(self.heard.low_kept, left_grip * new[0], right_grip * new[0]),
             high: highest(self.heard.high, left_upper, right_upper),
             high_kept: highest(self.heard.high_kept, frame[2], frame[3]),
+            texture: highest(self.heard.texture, left_on, right_on),
+            noise: 0.0,
         };
         frame
     }
 
     /// How loud the sound was since the last call, and how much of it became signal.
     pub fn heard(&mut self) -> Heard {
-        std::mem::take(&mut self.heard)
+        Heard { noise: self.noise(), ..std::mem::take(&mut self.heard) }
     }
 }
 
@@ -1696,6 +1735,70 @@ mod tests {
                 assert!((out[at + late] - expected).abs() < 0.001, "volume {volume}, sample {at}");
             }
         }
+    }
+
+    #[test]
+    fn a_sound_that_goes_on_reaches_the_grips_softly_and_a_note_does_not() {
+        let mut state = 7u32;
+        let mut before = 0.0;
+        // Noise with its low end taken off, as the hiss of a fire or of rain has next to none.
+        let mut hiss = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let x = (state >> 8) as f32 / (1 << 23) as f32 - 1.0;
+            let bright = x - before;
+            before = x;
+            bright * 0.2
+        };
+        let note = |n: usize| {
+            (1..12).map(|k| (TAU * 440.0 * k as f32 * n as f32 / RATE as f32).sin() / k as f32).sum::<f32>()
+                * 0.2
+        };
+        let grips = |sound: &mut FromSound, wave: &mut dyn FnMut(usize) -> f32| {
+            let frames: Vec<Frame> = (0..2 * RATE as usize).map(wave).map(|x| sound.push(x, x)).collect();
+            let last = &frames[frames.len() - RATE as usize / 10..];
+            (last.iter().map(|f| f[0] * f[0]).sum::<f32>() / last.len() as f32).sqrt()
+        };
+        let mut sound = FromSound::without_music(RATE);
+        // Hiss has no low end and no sudden start, and is felt all the same: less than it
+        // is loud, more once an effect is known to be in it, not at all once none is.
+        let unknown = grips(&mut sound, &mut |_| hiss());
+        assert!((0.02..0.06).contains(&unknown), "{unknown}");
+        assert!(sound.heard().texture > 0.05 && sound.noise() > 0.7);
+        sound.believe(Some(true));
+        let named = grips(&mut sound, &mut |_| hiss());
+        assert!(named > 1.8 * unknown, "{named} after {unknown}");
+        sound.believe(Some(false));
+        assert!(grips(&mut sound, &mut |_| hiss()) < 0.001);
+        // A note that is held gives the grips nothing, whatever is known.
+        sound.believe(Some(true));
+        assert!(grips(&mut sound, &mut |n| note(n)) < 0.001);
+        // With music wanted, nothing is told apart and nothing is added.
+        let mut all = FromSound::new(RATE);
+        assert!(grips(&mut all, &mut |_| hiss()) < 0.001);
+        assert!(all.shape().is_none() && all.heard().texture == 0.0);
+    }
+
+    #[test]
+    fn noise_that_repeats_is_music_and_is_left_out() {
+        let mut state = 3u32;
+        let mut hiss = move || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((state >> 8) as f32 / (1 << 23) as f32 - 1.0) * 0.3
+        };
+        // Half a second of hiss with a beat in it, played over and over, as a drum machine.
+        let bar: Vec<f32> =
+            (0..RATE as usize / 2).map(|n| hiss() * if n % 6_000 < 2_000 { 1.0 } else { 0.25 }).collect();
+        let mut sound = FromSound::without_music(RATE);
+        let mut passed = Vec::new();
+        for second in 0..90 {
+            for n in 0..RATE as usize {
+                sound.push(bar[n % bar.len()], bar[n % bar.len()]);
+            }
+            passed.push((second, sound.heard().texture));
+        }
+        // At first it is noise like any other. Once it is known as music, it is not.
+        assert!(passed[1].1 > 0.02, "{passed:?}");
+        assert!(sound.music() > 0.9 && passed[89].1 < passed[1].1 / 10.0, "{passed:?}");
     }
 
     #[test]

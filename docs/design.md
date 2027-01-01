@@ -64,6 +64,7 @@ test that fails when the rule is taken out.
 | `crates/hid-topology` | Tells game-controller, vendor-defined and other HID interfaces apart from what the device declares. No dependencies. |
 | `crates/pad-hidraw-acl` | The udev helper: exit status 0 when a raw HID node may be opened to the seat. |
 | `crates/haptic-signal` | The signal every controller shares: made from sound, reduced to strengths, turned into drive for the motors a controller has, giving way to a game. No I/O, no dependencies. |
+| `crates/sound-kinds` | Scores 527 kinds of sound in a piece of audio: reads the weights of a small model and runs it on the processor, with wide registers where there are some. No I/O but reading that file, no dependencies. |
 | `crates/*-proto` | One crate for each vendor protocol: typed requests and replies, and what guards the frames that are sent. No I/O, no dependencies. |
 | `crates/pad-haptics` | The command-line tool, the motor test page, `listen` and the stand-in. |
 

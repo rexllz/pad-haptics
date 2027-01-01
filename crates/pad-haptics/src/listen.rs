@@ -16,6 +16,7 @@ use haptic_signal::{
 };
 
 use crate::journal::Journal;
+use crate::kinds::Kinds;
 use crate::rig::{self, Actuator, KERNEL_ACTUATORS, KERNEL_GROUP, Pressed, Rig, Sensors, WAVE_RATE, WaveOut};
 use crate::ward::Ward;
 use crate::{Args, nap, stopping, told};
@@ -89,6 +90,8 @@ struct Hearing {
     wait: usize,
     /// The waveforms on their way to a controller with coils, while one is there.
     waves: Option<Waves>,
+    /// What names the kind of sound, if that is wanted.
+    kinds: Option<Kinds>,
 }
 
 /// The waveforms for the motors of one controller that follow a waveform.
@@ -123,6 +126,7 @@ impl Hearing {
             waiting: VecDeque::new(),
             wait: wait.saturating_sub(late),
             waves: None,
+            kinds: None,
         }
     }
 
@@ -140,6 +144,9 @@ impl Hearing {
             }
             // First to the one level, then as much louder or softer as was asked for.
             let (left, right) = self.level.push(left, right);
+            if let Some(kinds) = &mut self.kinds {
+                kinds.push((left + right) / 2.0);
+            }
             let (left, right) = (left * self.gain, right * self.gain);
             let (left, right) = if self.wait == 0 {
                 (left, right)
@@ -181,6 +188,10 @@ impl Hearing {
             self.waiting.clear();
             self.level.rest();
         }
+        if let Some(kinds) = &mut self.kinds {
+            let said = kinds.tick(self.sound.shape().filter(|_| fresh));
+            self.sound.believe(said);
+        }
         let arrived = std::mem::take(&mut self.arrived) as f32 / RATE as f32;
         (if fresh { strengths } else { [0.0; 4] }, std::mem::take(&mut self.loudest), arrived)
     }
@@ -189,6 +200,15 @@ impl Hearing {
     /// sure it is that music plays, and by how much the sound is turned up to the one level.
     fn heard(&mut self) -> (Heard, f32, f32) {
         (self.sound.heard(), self.sound.music(), self.level.gain())
+    }
+
+    /// With something that names the kind of sound: whether there is an effect in the sound
+    /// now (1), none (-1) or that is not known (0), whether that is remembered, and what the
+    /// model said since the last call.
+    fn kind(&mut self) -> Option<(f32, bool, Option<String>)> {
+        let kinds = self.kinds.as_mut()?;
+        let (said, known) = kinds.now();
+        Some((said.map_or(0.0, |effect| if effect { 1.0 } else { -1.0 }), known, kinds.news()))
     }
 
     /// Start giving waveforms to `out`, for `coils` motors.
@@ -588,6 +608,8 @@ impl Session {
             ("high", level_db(heard.high)),
             ("high-kept", level_db(heard.high_kept)),
             ("music", music * 100.0),
+            ("noise", heard.noise * 100.0),
+            ("texture", level_db(heard.texture)),
         ];
         line.extend(SIGNAL_KEYS.into_iter().zip(strengths.map(|strength| strength * 100.0)));
         if let Some((touch, kept)) = self.touched {
@@ -831,6 +853,8 @@ struct Options {
     beside: bool,
     /// Note every tick in the journal.
     trace: bool,
+    /// Name the kinds of sound with the model, if one is installed.
+    kinds: bool,
 }
 
 impl Options {
@@ -905,6 +929,7 @@ pub fn run(mut args: Args) -> Result<ExitCode, String> {
         seconds: args.number("--seconds")?,
         beside: command.is_some(),
         trace: args.flag("--trace"),
+        kinds: !args.flag("--no-kinds"),
     };
     args.finish()?;
     if command.is_some() && (options.seconds.is_some() || options.from_stdin) {
@@ -947,6 +972,8 @@ pub fn run(mut args: Args) -> Result<ExitCode, String> {
 /// until `ward` has ended.
 fn listen(options: &Options, gain: f32, ward: Option<&mut Ward>) -> Result<(), String> {
     let hearing = Arc::new(Mutex::new(Hearing::new(gain, options.delay, options.music)));
+    // With music wanted nothing is told apart, so there is nothing to name either.
+    let kinds = (options.kinds && !options.music).then(|| Kinds::open(RATE, !options.dry));
     let _recorder = if options.from_stdin {
         hear(io::stdin(), Arc::clone(&hearing), true);
         options.say(&format!("listening to standard input: 32-bit float samples, stereo, {RATE} a second"));
@@ -954,8 +981,13 @@ fn listen(options: &Options, gain: f32, ward: Option<&mut Ward>) -> Result<(), S
     } else {
         let recorder = Recorder::start(&hearing)?;
         // With `--trace` numbers about the sound are kept, and it says so further down.
-        let kept =
-            if options.trace { "Nothing is sent anywhere." } else { "Nothing is kept or sent anywhere." };
+        let kept = if options.trace {
+            "Nothing is sent anywhere."
+        } else if kinds.is_some() {
+            "No sound is kept or sent anywhere."
+        } else {
+            "Nothing is kept or sent anywhere."
+        };
         options.say(&if options.beside {
             format!("listening to what this computer plays for as long as the command runs. {kept}")
         } else {
@@ -963,6 +995,10 @@ fn listen(options: &Options, gain: f32, ward: Option<&mut Ward>) -> Result<(), S
         });
         Some(recorder)
     };
+    if let Some((kinds, told)) = kinds {
+        options.say(&told);
+        locked(&hearing).kinds = Some(kinds);
+    }
     let mut journal = if options.dry { Journal::off() } else { Journal::create("listen") };
     if let Some(path) = journal.path() {
         options.say(&format!("journal: {}", path.display()));
@@ -978,12 +1014,26 @@ fn listen(options: &Options, gain: f32, ward: Option<&mut Ward>) -> Result<(), S
         // The controller's own record stays off: it would grow by a line for every command.
         rig::open(&Journal::off(), options.wanted.as_deref())
     };
-    follow(&hearing, options, &mut journal, &mut open, ward)
+    let followed = follow(&hearing, options, &mut journal, &mut open, ward);
+    if let Some(Err(why)) = locked(&hearing).kinds.as_mut().map(Kinds::save) {
+        options.say(&why);
+    }
+    followed
 }
 
 /// Drive whatever controller `open` finds from what is heard, until told to stop, until the
 /// time is up, until the sound ends or until `ward` has ended. The motors are off on every
 /// way out.
+/// A line of `--trace` with what is believed of the sound at its end: whether an effect is
+/// in it (1), none is (-1) or that is not known (0), and whether that is from having heard
+/// the sound before. Without a model the line stays as it is.
+fn with_kind(mut line: Vec<(&'static str, f32)>, believed: Option<(f32, bool)>) -> Vec<(&'static str, f32)> {
+    if let Some((said, known)) = believed {
+        line.extend([("kind", said), ("known", if known { 1.0 } else { 0.0 })]);
+    }
+    line
+}
+
 fn follow(
     hearing: &Mutex<Hearing>,
     options: &Options,
@@ -1014,11 +1064,17 @@ fn follow(
         let now = Instant::now();
         let seconds = now.duration_since(last).as_secs_f32();
         last = now;
-        let (strengths, loudest, arrived, heard, ended) = {
+        let (strengths, loudest, arrived, heard, kind, ended) = {
             let mut hearing = locked(hearing);
             let (strengths, loudest, arrived) = hearing.take(now);
-            (strengths, loudest, arrived, hearing.heard(), hearing.ended.clone())
+            (strengths, loudest, arrived, hearing.heard(), hearing.kind(), hearing.ended.clone())
         };
+        // What the model said goes into the record beside the ticks it is about.
+        if options.trace
+            && let Some((.., Some(said))) = &kind
+        {
+            journal.note("kind", said);
+        }
         if let Some(why) = ended {
             break if options.from_stdin { Ok(()) } else { Err(format!("{RECORDER} stopped: {why}")) };
         }
@@ -1068,7 +1124,8 @@ fn follow(
                 } else if options.trace
                     && let Some(line) = active.traced(loudest, heard, strengths)
                 {
-                    journal.values("tick", &line);
+                    let believed = kind.map(|(said, known, _)| (said, known));
+                    journal.values("tick", &with_kind(line, believed));
                 }
             }
             None => nap(TICK),
@@ -1461,7 +1518,7 @@ mod tests {
         let value = |line: &[(&'static str, f32)], key: &str| {
             line.iter().find(|(name, _)| *name == key).map(|(_, value)| *value)
         };
-        let heard = Heard { low: 0.5, low_kept: 0.05, high: 0.1, high_kept: 0.0 };
+        let heard = Heard { low: 0.5, low_kept: 0.05, high: 0.1, high_kept: 0.0, texture: 0.02, noise: 0.8 };
 
         // A controller whose buttons are not looked at, and that cannot tell about a game.
         let mut bench = Bench::new(six(), false, None);
@@ -1486,6 +1543,8 @@ mod tests {
                 "high",
                 "high-kept",
                 "music",
+                "noise",
+                "texture",
                 "signal-left-grip",
                 "signal-right-grip",
                 "signal-left-trigger",
@@ -1496,8 +1555,14 @@ mod tests {
                 "right-trigger"
             ]
         );
-        let numbers: Vec<f32> = line.iter().take(7).map(|(_, value)| *value).collect();
-        assert_eq!(numbers, [-6.0, 0.0, -6.0, -26.0, -20.0, -99.0, 25.0]);
+        let numbers: Vec<f32> = line.iter().take(9).map(|(_, value)| *value).collect();
+        assert_eq!(numbers, [-6.0, 0.0, -6.0, -26.0, -20.0, -99.0, 25.0, 80.0, -34.0]);
+        // What is believed of the sound comes last, and only with a model.
+        assert_eq!(with_kind(line.clone(), None), line);
+        let named = with_kind(line.clone(), Some((-1.0, true)));
+        assert_eq!(named[..line.len()], line[..]);
+        assert_eq!(named[line.len()..], [("kind", -1.0), ("known", 1.0)]);
+        assert_eq!(value(&with_kind(line.clone(), Some((1.0, false))), "known"), Some(0.0));
         // The motors still run after the sound: that is worth a line too.
         bench.tick([1.0, 0.0, 0.0, 0.0]).unwrap();
         let line = bench.session.traced(0.0, (Heard::default(), 0.0, 1.0), [1.0, 0.0, 0.0, 0.0]).unwrap();
@@ -1613,6 +1678,7 @@ mod tests {
             seconds,
             beside: false,
             trace: false,
+            kinds: false,
         }
     }
 

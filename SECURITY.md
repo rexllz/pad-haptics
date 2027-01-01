@@ -21,12 +21,19 @@ vulnerability. So does anything that lets one program reach what it otherwise co
 - **Sound.** `pad-haptics listen` reads what the computer plays, never a microphone. Nothing
   of it is sent anywhere, and nothing is stored unless you ask with `--trace`. Then the
   record of the run holds how loud the sound was twenty times a second, in two ranges. No
-  sound can be made from that again, but it shows when something played.
+  sound can be made from that again, but it shows when something played. With the model
+  for kinds of sound installed, it also holds the kinds the model found, and a file keeps
+  for each sound that was named how it is spread over twelve ranges of pitch. `--no-kinds`
+  turns both off.
 - **Buttons.** `pad-haptics listen` asks the kernel how the buttons and sticks of the
   controller it vibrates stand, to tell what the player caused. The record of the run
   holds how often something was pressed, and with `--trace` also when. Which button it was
   is never stored. `--no-presses` turns all of that off.
-- **The network.** Nothing in this project connects to another machine.
+- **The network.** The program never connects to another machine. `./install.sh --model`
+  fetches the two files of the model from its publishers and installs them only if they
+  match the sums in the script. Nothing else is fetched, and only when you ask.
+- **The model.** Its file holds numbers and no program. It is read by code in this
+  repository, which refuses a table that has another shape or lies outside the file.
 - **Records of runs.** Each run writes what it sent to a controller and what it read from it
   to `~/.local/state/pad-haptics/journal`. Look through a record before you attach it to an
   issue: it holds what your controller answered.

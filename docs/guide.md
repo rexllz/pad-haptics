@@ -191,6 +191,10 @@ What to expect:
   longest under many effects. Some music never is, and long steady gunfire is felt less.
 - Held notes are turned down, with or without music, so every shot of a burst is felt by
   itself. An engine or a long rumble stays.
+- A sound that goes on and is noise, such as a fire, rain or an engine, reaches the grips as
+  a soft, steady rumble, though it has no low end and no sudden start. Music and voices are
+  made of pitches and do not. With the [model](#naming-kinds-of-sound) more such sounds pass
+  and less music does.
 - What you do is felt the most. A sound within a third of a second after a button or trigger
   of the same controller went down has its full strength, and others have less than half.
   With two players each feels their own. When a controller is not touched for four seconds,
@@ -233,6 +237,32 @@ Every ten seconds a line goes to the journal: how much sound arrived, how loud i
 strongest drive of each motor, how often something was pressed, and how many commands the
 controller answered.
 
+### Naming kinds of sound
+
+`./install.sh --model` fetches a small model, CED-Tiny, that gives each of 527 kinds of
+sound a score. `listen` uses it when it is there and says so when it starts:
+
+- About once a second it is given the last two seconds of what plays. That takes a few
+  thousandths of a second on one processor core, beside the loop that drives the motors.
+- There is an effect in the sound when a kind that is neither music, a voice nor a place
+  scores high enough, whatever else plays. Then a sound that is only partly noise is let
+  through to the grips as well, such as poured water or wind. When there is none the way is
+  closed, so music and speech stay out before music is recognized by its repetition.
+- What was said of a sound is remembered with the sound's shape: how it is spread over
+  twelve ranges of pitch, taken over half a second. A sound with a shape that was named the
+  same way twice is believed at once, and the model is then asked about it only now and then.
+  What is said while one sound turns into another is not remembered.
+
+The model never decides alone. Hits and the low end are felt as before, and a note that is
+held stays out whatever the model says. It is not always right: it takes some laughter and
+crying for an effect, and an effect under loud music is found about half the time.
+
+The two files of the model are in `~/.local/share/pad-haptics/kinds`. The sounds that were
+named are in `~/.local/state/pad-haptics/sounds-named`, one line of numbers for each and at
+most 256. No sound can be made from them. `--no-kinds` uses neither the model nor that
+file, `--dry-run` uses the model without the file, and deleting the file forgets
+everything. With `--music` nothing is told apart, so nothing is named.
+
 ### Why was that not felt?
 
 `--trace` adds a line twenty times a second, about 15 MB an hour, while there is sound, a
@@ -246,14 +276,21 @@ and never which button it was.
 | `low`, `low-kept` | The low end, which goes to the grips, and what was left of it once music and held notes were taken out |
 | `high`, `high-kept` | Everything above 300 Hz, and the sudden starts in it, which are all that goes to the triggers |
 | `music` | How sure it is that music plays, in percent |
+| `noise`, `texture` | How much of the sound above the low end is noise, in percent, and the level of what went on to the grips as a sound that goes on |
 | `signal-…` | The strength of each of the four places, 0 to 100, before presses and the game have their say |
 | `pressed`, `busy`, `answer` | Whether something went down, whether something is held or moved, and the percent of the signal that is let through because of it |
 | `game` | Whether the game vibrates the controller itself |
 | the motors by name | What each motor was told, in percent |
+| `kind`, `known` | With the model: 1 when an effect is believed to be in the sound, -1 when none is, 0 when that is not known, and whether it is believed because the sound was heard before |
+
+With the model, each of its answers is a line of its own: whether it found an effect, the
+kind of effect that scored highest, and the highest score among music and among voices.
 
 To read it: find the time of the sound in question, then follow the line from left to right.
 A sound that is loud in `high` and near -99 in `high-kept` went on without a sudden start,
-such as a hiss. One with `answer` at 0 came while nothing was touched for a while.
+such as a hiss. If `texture` is near -99 too, it was not noise enough: look at `noise`, and
+at what the model said in the lines around it. One with `answer` at 0 came while nothing
+was touched for a while.
 
 ## A virtual controller
 

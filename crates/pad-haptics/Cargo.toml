@@ -13,5 +13,6 @@ quad-proto = { path = "../quad-proto" }
 dualsense-proto = { path = "../dualsense-proto" }
 flydigi-proto = { path = "../flydigi-proto" }
 haptic-signal = { path = "../haptic-signal" }
+sound-kinds = { path = "../sound-kinds" }
 # ioctl, access and signal numbers and the kernel's input structs.
 libc = "0.2"

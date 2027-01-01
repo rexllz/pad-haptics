@@ -22,7 +22,7 @@
 
 ## 快速开始
 
-需要 Linux、Cargo 和 Rust 1.88 或更高版本。跟随声音震动还需要 PipeWire 和 `pw-record`。以下检查无需 root 权限。
+需要 Linux、Cargo 和 Rust 1.89 或更高版本。跟随声音震动还需要 PipeWire 和 `pw-record`。以下检查无需 root 权限。
 
 ```sh
 cargo install --locked --git https://github.com/rexllz/pad-haptics pad-haptics
@@ -46,10 +46,24 @@ pad-haptics probe
 | 发现手柄、内核的两路震动 | 支持 |
 | 跟着声音震动（`listen`） | 支持，走内核的两路震动 |
 | 跟着声音震动时排除音乐 | 支持会重复的音乐，[最多需要几分钟识别](docs/guide.md#a-game-that-has-no-vibration) |
+| 持续的音效（着火、下雨、引擎） | 支持明显是噪声的声音，震动轻而持续 |
+| 用本地模型识别声音种类 | 实验性，见[下文](#持续的音效和识别声音的模型) |
 | 扳机里的马达（厂商私有通道） | 支持带四马达通道的手柄 |
 | 握把和扳机里的线圈、虚拟手柄 `stand-in` | 实验性 |
 
-[支持列表](docs/controllers.md)写明了手柄类型、连接方式和已知限制。使用私有通道时，按[安装说明](docs/guide.md#install)安装 udev 规则和辅助程序。脚本安装的版本用 `./install.sh --uninstall` 卸载。
+[支持列表](docs/controllers.md)写明了手柄类型、连接方式和已知限制。使用私有通道时，按[安装说明](docs/guide.md#install)安装 udev 规则和辅助程序。加上 `--model` 会同时下载[模型](#持续的音效和识别声音的模型)（22 MB，来自模型发布者，按固定校验和检查）。脚本安装的版本用 `./install.sh --uninstall` 卸载。
+
+## 持续的音效和识别声音的模型
+
+着火、下雨、引擎、锅开了这类声音没有低频，也没有突然的起音，只等“咚”或“啪”的规则感觉不到它们。`listen` 改为测量声音的质地：没有突出音高的噪声会变成握把上轻而持续的震动，音乐和人声不会。
+
+只看质地分不清倒水声和镲片。运行 `./install.sh --model` 后，一个小模型会在你自己的处理器上识别听到的声音：
+
+- 大约每秒看一次最近两秒的声音，单核耗时几毫秒。推理部分是手写的 Rust，不需要其他软件。
+- 模型认出音效时，不那么像噪声的声音也会放行；没认出音效时通道关闭，音乐和说话从头几秒起就被挡住。
+- 模型对一个声音的判断会按这个声音的“形状”（十二个数字）记住。下次同一个声音响起，半秒内就能认出来，也更少去问模型。
+
+在十类音效、音乐和说话的录音上，有模型时倒水声和吸尘器声被放行的时间是原来的两到三倍，音乐、歌声和说话被误放行的时间从 9%–43% 降到 1%–3%；笑声和哭声被放行的次数比没有模型时多。这项功能是实验性的：目前在录音上测量过，还没有针对游戏调校。[使用指南](docs/guide.md#naming-kinds-of-sound)写明了保存的内容和关闭方法。
 
 ## 不弄坏手柄的规则
 
@@ -63,6 +77,8 @@ pad-haptics probe
 ## 许可证
 
 [MIT](LICENSE)。
+
+可选的模型是 CED-Tiny，作者 Heinrich Dinkel、Yongqing Wang、Zhiyong Yan、Junbo Zhang、Yujun Wang（“CED: Consistent ensemble distillation for audio tagging”，2024），采用 Apache License 2.0。模型从发布者处下载，不包含在本仓库中。
 
 Copyright (c) 2026 rexllz。重新分发代码时请保留许可声明。
 如果你基于它开发，请注明出处并附上链接：

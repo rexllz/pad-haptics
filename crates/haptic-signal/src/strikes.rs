@@ -19,9 +19,9 @@ use std::ops::RangeInclusive;
 
 /// Samples looked at together, and samples from one look to the next: 21 ms and 5 ms at the
 /// pace games play at.
-const SIZE: usize = 1024;
+pub(crate) const SIZE: usize = 1024;
 const HOP: usize = 240;
-const PITCHES: usize = SIZE / 2;
+pub(crate) const PITCHES: usize = SIZE / 2;
 
 /// Looks that make the recent past of a pitch, 85 ms.
 const PAST: usize = 17;
@@ -101,14 +101,14 @@ impl Lately {
 
 /// How strong every pitch is in a stretch of sound.
 #[derive(Debug, Clone)]
-struct Spectrum {
+pub(crate) struct Spectrum {
     window: Vec<f32>,
     turns: Vec<(f32, f32)>,
     work: Vec<(f32, f32)>,
 }
 
 impl Spectrum {
-    fn new() -> Spectrum {
+    pub(crate) fn new() -> Spectrum {
         let part = |i: usize| 2.0 * PI * i as f32 / SIZE as f32;
         Spectrum {
             window: (0..SIZE).map(|i| 0.5 - 0.5 * part(i).cos()).collect(),
@@ -118,7 +118,7 @@ impl Spectrum {
     }
 
     /// `sound` is a ring whose oldest sample is at `first`.
-    fn of(&mut self, sound: &[f32], first: usize, strengths: &mut [f32]) {
+    pub(crate) fn of(&mut self, sound: &[f32], first: usize, strengths: &mut [f32]) {
         for (i, place) in self.work.iter_mut().enumerate() {
             let from = i.reverse_bits() >> (usize::BITS - SIZE.trailing_zeros());
             *place = (sound[(first + from) % SIZE] * self.window[from], 0.0);

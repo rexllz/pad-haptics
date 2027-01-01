@@ -6,6 +6,7 @@ members = [
     "crates/dualsense-proto",
     "crates/flydigi-proto",
     "crates/haptic-signal",
+    "crates/sound-kinds",
     "crates/pad-haptics",
     "crates/pad-hidraw-acl",
 ]
@@ -24,4 +25,6 @@ codegen-units = 1
 
 # Its tests work through minutes of sound, which takes a minute when it is not optimized.
 [profile.dev.package.haptic-signal]
+opt-level = 3
+[profile.dev.package.sound-kinds]
 opt-level = 3

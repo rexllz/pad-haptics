@@ -37,6 +37,7 @@ dependencies = [
  "hid-topology",
  "libc",
  "quad-proto",
+ "sound-kinds",
 ]
 
 [[package]]
@@ -48,4 +49,8 @@ dependencies = [
 
 [[package]]
 name = "quad-proto"
+version = "0.1.0"
+
+[[package]]
+name = "sound-kinds"
 version = "0.1.0"
