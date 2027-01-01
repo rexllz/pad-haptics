@@ -610,6 +610,7 @@ impl Session {
             ("music", music * 100.0),
             ("noise", heard.noise * 100.0),
             ("texture", level_db(heard.texture)),
+            ("beeps", heard.beeps * 100.0),
         ];
         line.extend(SIGNAL_KEYS.into_iter().zip(strengths.map(|strength| strength * 100.0)));
         if let Some((touch, kept)) = self.touched {
@@ -1029,7 +1030,7 @@ fn listen(options: &Options, gain: f32, ward: Option<&mut Ward>) -> Result<(), S
 /// the sound before. Without a model the line stays as it is.
 fn with_kind(mut line: Vec<(&'static str, f32)>, believed: Option<(f32, bool)>) -> Vec<(&'static str, f32)> {
     if let Some((said, known)) = believed {
-        line.extend([("kind", said), ("known", if known { 1.0 } else { 0.0 })]);
+        line.extend([("effect", said), ("known", if known { 1.0 } else { 0.0 })]);
     }
     line
 }
@@ -1518,7 +1519,15 @@ mod tests {
         let value = |line: &[(&'static str, f32)], key: &str| {
             line.iter().find(|(name, _)| *name == key).map(|(_, value)| *value)
         };
-        let heard = Heard { low: 0.5, low_kept: 0.05, high: 0.1, high_kept: 0.0, texture: 0.02, noise: 0.8 };
+        let heard = Heard {
+            low: 0.5,
+            low_kept: 0.05,
+            high: 0.1,
+            high_kept: 0.0,
+            texture: 0.02,
+            noise: 0.8,
+            beeps: 1.0,
+        };
 
         // A controller whose buttons are not looked at, and that cannot tell about a game.
         let mut bench = Bench::new(six(), false, None);
@@ -1545,6 +1554,7 @@ mod tests {
                 "music",
                 "noise",
                 "texture",
+                "beeps",
                 "signal-left-grip",
                 "signal-right-grip",
                 "signal-left-trigger",
@@ -1555,13 +1565,14 @@ mod tests {
                 "right-trigger"
             ]
         );
-        let numbers: Vec<f32> = line.iter().take(9).map(|(_, value)| *value).collect();
-        assert_eq!(numbers, [-6.0, 0.0, -6.0, -26.0, -20.0, -99.0, 25.0, 80.0, -34.0]);
+        let numbers: Vec<f32> = line.iter().take(10).map(|(_, value)| *value).collect();
+        assert_eq!(numbers, [-6.0, 0.0, -6.0, -26.0, -20.0, -99.0, 25.0, 80.0, -34.0, 100.0]);
         // What is believed of the sound comes last, and only with a model.
         assert_eq!(with_kind(line.clone(), None), line);
         let named = with_kind(line.clone(), Some((-1.0, true)));
         assert_eq!(named[..line.len()], line[..]);
-        assert_eq!(named[line.len()..], [("kind", -1.0), ("known", 1.0)]);
+        // Not "kind": every line of a record has that name already, for what sort of line it is.
+        assert_eq!(named[line.len()..], [("effect", -1.0), ("known", 1.0)]);
         assert_eq!(value(&with_kind(line.clone(), Some((1.0, false))), "known"), Some(0.0));
         // The motors still run after the sound: that is worth a line too.
         bench.tick([1.0, 0.0, 0.0, 0.0]).unwrap();

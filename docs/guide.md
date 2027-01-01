@@ -195,6 +195,7 @@ What to expect:
   a soft, steady rumble, though it has no low end and no sudden start. Music and voices are
   made of pitches and do not. With the [model](#naming-kinds-of-sound) more such sounds pass
   and less music does.
+- Beeps are felt one by one: a warning, an alarm, a timer. See [below](#beeps).
 - What you do is felt the most. A sound within a third of a second after a button or trigger
   of the same controller went down has its full strength, and others have less than half.
   With two players each feels their own. When a controller is not touched for four seconds,
@@ -237,31 +238,105 @@ Every ten seconds a line goes to the journal: how much sound arrived, how loud i
 strongest drive of each motor, how often something was pressed, and how many commands the
 controller answered.
 
+### Beeps
+
+A game warns the player with beeps: food that is about to burn, little health, time that
+runs out. To every other rule here such a sound is music, since it is a note and it repeats,
+and it is often softer than the music it plays over. `listen` knows it by how exact it is:
+
+- one pitch, as loud and as long every time;
+- switched on and off, where a bell, a string or a drum dies away;
+- gone in between, where a tune plays its other notes;
+- and back after the same time, within two hundredths of a second and six percent.
+
+Four such beeps make a row, and from the fourth on each beep is a tap in the grips. Once
+there is a row, the next beep is expected at its time, so music that is louder for a moment
+does not hide it. The row ends when three beeps in a row stay away. Beeps last from 50 ms to
+half a second and come at most a second and a half apart.
+
+No model is needed for this, and it works whatever the music rule and the model say. In a
+recording of a game, a warning that beeped once a second under the music was felt at every
+beep from the sixth second on, and nothing else in two and a half minutes was taken for one.
+In eleven minutes of music and speech nothing was. A warning that changes its pitch or does
+not come evenly is not known as one.
+
 ### Naming kinds of sound
 
-`./install.sh --model` fetches a small model, CED-Tiny, that gives each of 527 kinds of
-sound a score. `listen` uses it when it is there and says so when it starts:
+A small model can tell `listen` what kind of sound plays. It is optional, runs on your own
+processor, and nothing it hears is stored or sent anywhere.
 
-- About once a second it is given the last two seconds of what plays. That takes a few
-  thousandths of a second on one processor core, beside the loop that drives the motors.
+**Get it.** From the checkout, with or without the udev rule:
+
+```sh
+./install.sh --user-only --model
+```
+
+That fetches two files, 22 MB together, into `~/.local/share/pad-haptics/kinds`: the weights
+of CED-Tiny and the names of its 527 kinds of sound. They come from the model's publishers
+at one fixed version and are installed only if they match the sums in the script. The model
+is under the Apache License 2.0 and is not part of this repository.
+
+**Use it.** Nothing more is needed: `listen` uses the model when it is there. Its first
+lines say which it is:
+
+```text
+kinds of sound: named by the model. Sounds known from before: 12. What it names is remembered in ~/.local/state/pad-haptics/sounds-named
+```
+
+```text
+kinds of sound: no model is installed (./install.sh --model), so of the sounds that go on only plain noise is felt
+```
+
+**What it changes.** The model is strong evidence for one decision, whether a sound that
+goes on may reach the grips:
+
+| The model says | What happens |
+|---|---|
+| An effect is in the sound | Sounds that are only partly noise pass too, such as poured water or wind |
+| No effect is in it | The way is closed: music and speech stay out from the first seconds |
+| Nothing yet, or there is no model | Only plain noise passes, at half strength |
+
+It never decides alone. Hits, the low end and [beeps](#beeps) are felt as before, and a note
+that is held stays out whatever the model says.
+
+**How it works.**
+
+- About once a second it is given the last two seconds of what plays. One look takes 3.4 ms
+  on one processor core, beside the loop that drives the motors. With the model `listen`
+  holds 47 MiB of memory instead of 11, and takes about 3 percent of one core either way.
 - There is an effect in the sound when a kind that is neither music, a voice nor a place
-  scores high enough, whatever else plays. Then a sound that is only partly noise is let
-  through to the grips as well, such as poured water or wind. When there is none the way is
-  closed, so music and speech stay out before music is recognized by its repetition.
+  scores 0.15 or more, whatever else plays.
 - What was said of a sound is remembered with the sound's shape: how it is spread over
   twelve ranges of pitch, taken over half a second. A sound with a shape that was named the
-  same way twice is believed at once, and the model is then asked about it only now and then.
-  What is said while one sound turns into another is not remembered.
+  same way twice is believed at once, within half a second, and the model is then asked
+  about it only now and then. What is said while one sound turns into another is not
+  remembered.
 
-The model never decides alone. Hits and the low end are felt as before, and a note that is
-held stays out whatever the model says. It is not always right: it takes some laughter and
-crying for an effect, and an effect under loud music is found about half the time.
+**See what it says.** With `--trace` every answer is a line in the record of the run:
 
-The two files of the model are in `~/.local/share/pad-haptics/kinds`. The sounds that were
-named are in `~/.local/state/pad-haptics/sounds-named`, one line of numbers for each and at
-most 256. No sound can be made from them. `--no-kinds` uses neither the model nor that
-file, `--dry-run` uses the model without the file, and deleting the file forgets
-everything. With `--music` nothing is told apart, so nothing is named.
+```text
+an effect: Fire 0.80, music 0.30, voice 0.00
+no effect: Vehicle 0.07, music 0.69, voice 0.00
+```
+
+The name is the kind of effect that scored highest, then its score, then the highest score
+among the kinds of music and among the kinds of voice.
+
+**Turn it off, forget, remove.**
+
+| To | Do |
+|---|---|
+| Run once without the model and without what is remembered | `pad-haptics listen --no-kinds` |
+| Forget the sounds that were named | Delete `~/.local/state/pad-haptics/sounds-named` |
+| Remove the model | Delete `~/.local/share/pad-haptics/kinds`, or `./install.sh --uninstall` |
+
+The sounds that were named are one line of numbers each, at most 256, and no sound can be
+made from them. `--dry-run` uses the model without that file. With `--music` nothing is told
+apart, so nothing is named.
+
+**Limits.** The model was trained on recordings of the world, not on games. It takes some
+laughter and crying for an effect, it finds an effect under loud music about half the time,
+and it does not hear beeps under music, which is why those have a rule of their own.
 
 ### Why was that not felt?
 
@@ -276,12 +351,13 @@ and never which button it was.
 | `low`, `low-kept` | The low end, which goes to the grips, and what was left of it once music and held notes were taken out |
 | `high`, `high-kept` | Everything above 300 Hz, and the sudden starts in it, which are all that goes to the triggers |
 | `music` | How sure it is that music plays, in percent |
-| `noise`, `texture` | How much of the sound above the low end is noise, in percent, and the level of what went on to the grips as a sound that goes on |
+| `noise`, `texture` | How much of the sound above the low end is noise, in percent, and the level of what went on to the grips as a sound that goes on or as a beep |
+| `beeps` | 100 while a beep of an even row sounded, 0 otherwise |
 | `signal-…` | The strength of each of the four places, 0 to 100, before presses and the game have their say |
 | `pressed`, `busy`, `answer` | Whether something went down, whether something is held or moved, and the percent of the signal that is let through because of it |
 | `game` | Whether the game vibrates the controller itself |
 | the motors by name | What each motor was told, in percent |
-| `kind`, `known` | With the model: 1 when an effect is believed to be in the sound, -1 when none is, 0 when that is not known, and whether it is believed because the sound was heard before |
+| `effect`, `known` | With the model: 1 when an effect is believed to be in the sound, -1 when none is, 0 when that is not known, and whether it is believed because the sound was heard before |
 
 With the model, each of its answers is a line of its own: whether it found an effect, the
 kind of effect that scored highest, and the highest score among music and among voices.

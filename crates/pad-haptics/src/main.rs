@@ -339,7 +339,8 @@ const USAGE: &str = "pad-haptics <command>
                              --trace: twenty times a second the journal gets how loud the sound
                              was, what became of it, whether something was pressed and what the
                              motors were told. Never the sound itself or which button.
-                             A sound that goes on and is noise is felt softly. With the model
+                             A sound that goes on and is noise is felt softly, and the beeps
+                             of a warning are felt one by one. With the model
                              of ./install.sh --model, kinds of sound are named and remembered,
                              which lets more such sounds pass and less music. --no-kinds: not.
                              With a command: for as long as that command runs, which is how a

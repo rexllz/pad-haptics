@@ -50,6 +50,7 @@
       <div><dt>Shots, hits and deep sounds</dt><dd>Everything below 90 Hz goes to the grips, left to left and right to right. The first moment of a sudden sound goes to the triggers. On a controller with two motors, the heavy one takes the deep sounds and the light one the sudden ones.</dd></div>
       <div><dt>What you do, most of all</dt><dd>A sound within a third of a second after you press a button or trigger has its full strength. Other sounds have less than half. With two players, each feels their own presses.</dd></div>
       <div><dt>Fire, rain and engines</dt><dd>You feel them as a soft, steady rumble, although they have no low end and no sudden start.</dd></div>
+      <div><dt>Warnings, beep by beep</dt><dd>Food about to burn, little health, a clock that runs out. A row of even beeps is a tap in the grips at every beep from the fourth on, also when the music is louder.</dd></div>
       <div><dt>Not the music</dt><dd>Music is recognized by its repetition and then left out. That takes from a few seconds to a few minutes, and some music never is recognized.</dd></div>
       <div><dt>The same at any volume</dt><dd>The loudest moment lately counts as full scale. A game feels the same however loud you set it.</dd></div>
       <div><dt>The game’s own rumble first</dt><dd>While a game vibrates a motor itself, the audio signal leaves it alone and waits through short gaps in native rumble. It fills the places the game does not use.</dd></div>
@@ -82,15 +83,19 @@ pad-haptics listen --kernel --max 30</code></pre>
   <section id="model">
     <h2>A model that names sounds</h2>
     <div>
-      <p>Optional and experimental. Without it, pad-haptics cannot tell poured water from a cymbal. <code>./install.sh --model</code> adds a small model that names what it hears, on your own processor.</p>
+      <p>Optional and experimental. Without it, pad-haptics cannot tell poured water from a cymbal. A small model names what it hears, on your own processor. Get it once, and <code>listen</code> uses it from then on.</p>
+      <pre><code>./install.sh --user-only --model
+pad-haptics listen
+pad-haptics listen --no-kinds</code></pre>
+      <p>The first command fetches the model and checks it against fixed sums. <code>listen</code> then starts with the line <code>kinds of sound: named by the model</code>. The last command is one run without it.</p>
       <dl>
       <div><dt>Water, vacuum cleaner</dt><dd>On recordings, they were let through two to three times as long as without the model.</dd></div>
       <div><dt>Music, singing, speech</dt><dd>They got through 1 to 3 percent of the time instead of 9 to 43.</dd></div>
       <div><dt>Laughter and crying</dt><dd>They got through more often than without it.</dd></div>
-      <div><dt>What it costs</dt><dd>A 22 MB download, and a few thousandths of a second on one core about once a second.</dd></div>
+      <div><dt>What it costs</dt><dd>A 22 MB download, 36 MiB of memory, and 3.4 ms on one core about once a second.</dd></div>
       <div><dt>What it keeps</dt><dd>Twelve numbers for the shape of a sound, no audio. A sound it knows is recognized within half a second.</dd></div>
       </dl>
-      <p>These numbers come from recordings of ten kinds of effect, of music and of speech. It has not been tuned on games. <a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#naming-kinds-of-sound">What is stored and how to turn it off</a></p>
+      <p>These numbers come from recordings of ten kinds of effect, of music and of speech. It has not been tuned on games. <a href="https://github.com/rexllz/pad-haptics/blob/main/docs/guide.md#naming-kinds-of-sound">What it changes, how to see what it says and how to remove it</a></p>
     </div>
   </section>
 
@@ -102,6 +107,7 @@ pad-haptics listen --kernel --max 30</code></pre>
         <tr><th scope="row">Vibration from sound</th><td>Yes, through those two motors</td></tr>
         <tr><th scope="row">Leaving out music</th><td>Yes, for music that repeats. It takes up to a few minutes</td></tr>
         <tr><th scope="row">Fire, rain, engines and other steady noise</th><td>Yes, softly, for sounds that are plainly noise</td></tr>
+        <tr><th scope="row">Beeps of a warning, an alarm or a timer</th><td>Yes, from the fourth beep of an even row</td></tr>
         <tr><th scope="row">Naming kinds of sound with a local model</th><td>Experimental</td></tr>
         <tr><th scope="row">Motors in the triggers, over the maker’s own channel</th><td>On controllers with a four-motor channel</td></tr>
         <tr><th scope="row">Coils in the grips and triggers</th><td>Experimental</td></tr>

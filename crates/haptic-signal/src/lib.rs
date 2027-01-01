@@ -25,6 +25,7 @@
 
 #![forbid(unsafe_code)]
 
+mod beeps;
 mod familiar;
 mod strikes;
 mod texture;
@@ -173,6 +174,8 @@ const LOUDEST_SAMPLE: f32 = 4.0;
 /// How much of a sound that goes on reaches the grips, as a share of its waveform above the
 /// low end: enough to be felt, and well under a hit.
 const TEXTURE: f32 = 0.5;
+/// The same for a beep of an even row, which is meant to be noticed.
+const BEEP: f32 = 0.8;
 
 /// One channel of sound on its way to one side of the controller.
 #[derive(Debug, Clone, Copy)]
@@ -296,6 +299,8 @@ pub struct Heard {
     pub texture: f32,
     /// How much of it is noise now, 0 to 1.
     pub noise: f32,
+    /// How far the way was open for a beep of an even row, 0 to 1.
+    pub beeps: f32,
 }
 
 /// Sound to the signal.
@@ -363,12 +368,15 @@ impl FromSound {
 
     /// One sample of stereo sound in, one instant of the signal out.
     pub fn push(&mut self, left: f32, right: f32) -> Frame {
-        let (mut sound, mut new, mut goes_on) = ((left, right), [1.0; 2], 0.0);
+        let (mut sound, mut new, mut goes_on, mut beeps) = ((left, right), [1.0; 2], 0.0, 0.0);
         if let Some((familiar, strikes, texture)) = &mut self.music {
             let middle = (left + right) / 2.0;
             new = familiar.push(middle);
             // What repeats is music, however much of it is noise.
             goes_on = texture.push(middle) * new[1] * TEXTURE;
+            // An even row of beeps is a note that repeats, and is felt all the same.
+            beeps = texture.beeps();
+            goes_on = goes_on.max(beeps * BEEP);
             let struck = strikes.push(middle, familiar.music());
             new = [new[0] * struck[0], new[1] * struck[1]];
             self.held.push_back(sound);
@@ -391,6 +399,7 @@ impl FromSound {
             high_kept: highest(self.heard.high_kept, frame[2], frame[3]),
             texture: highest(self.heard.texture, left_on, right_on),
             noise: 0.0,
+            beeps: self.heard.beeps.max(beeps),
         };
         frame
     }
@@ -1776,6 +1785,49 @@ mod tests {
         let mut all = FromSound::new(RATE);
         assert!(grips(&mut all, &mut |_| hiss()) < 0.001);
         assert!(all.shape().is_none() && all.heard().texture == 0.0);
+    }
+
+    #[test]
+    fn beeps_reach_the_grips_though_they_are_a_note_that_repeats() {
+        // An alarm: a high note for 80 ms of every 160, or 150 of every 300.
+        for (on, every) in [(0.08, 0.16), (0.15, 0.3)] {
+            // It comes and goes within 5 ms, as a sound does that does not click.
+            let beep = |n: usize| {
+                let t = n as f32 / RATE as f32;
+                let edge = ((t % every).min(on - t % every) / 0.005).clamp(0.0, 1.0);
+                (TAU * 2_000.0 * t).sin() * 0.3 * edge
+            };
+            let mut sound = FromSound::without_music(RATE);
+            let mut frames = Vec::new();
+            for n in 0..20 * RATE as usize {
+                frames.push(sound.push(beep(n), beep(n))[0].abs());
+            }
+            // By then it is music to the rule that goes by what repeats.
+            assert!(sound.music() > 0.9, "{every}: {}", sound.music());
+            assert!(sound.heard().beeps > 0.99);
+            // The last seconds, from the start of a beep: the grips move with every beep and
+            // rest between two.
+            let step = (every * RATE as f32) as usize;
+            let late = &frames[(18 * RATE as usize).next_multiple_of(step)..];
+            let (mut with, mut without) = (0.0f32, 0.0f32);
+            for start in (0..late.len() - step).step_by(step) {
+                let highest = |part: &[f32]| part.iter().fold(0.0f32, |a, b| a.max(*b));
+                // The way opens and closes some hundredths of a second after the sound.
+                let lag = RATE as usize / 40;
+                with = with.max(highest(&late[start + lag..start + (on * RATE as f32) as usize]));
+                without =
+                    without.max(highest(&late[start + (on * RATE as f32) as usize + 2 * lag..start + step]));
+            }
+            assert!(with > 0.15 && without < 0.01, "{every}: {with} with a beep, {without} between");
+        }
+        // One note that is held is no beep, and neither is a tune.
+        let mut sound = FromSound::without_music(RATE);
+        for n in 0..5 * RATE as usize {
+            let t = n as f32 / RATE as f32;
+            let hz = if t < 2.5 { 2_000.0 } else { 500.0 * (1.0 + (t / 0.16).floor() % 5.0) };
+            sound.push((TAU * hz * t).sin() * 0.3, (TAU * hz * t).sin() * 0.3);
+        }
+        assert_eq!(sound.heard().beeps, 0.0);
     }
 
     #[test]

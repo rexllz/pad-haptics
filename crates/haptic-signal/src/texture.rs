@@ -12,6 +12,7 @@
 
 use std::ops::Range;
 
+use crate::beeps::Beeps;
 use crate::strikes::{PITCHES, SIZE, Spectrum};
 
 /// Looks at the pitches in a second.
@@ -36,6 +37,9 @@ const NOISE_NAMED: Range<f32> = 0.25..0.45;
 const UNSURE: f32 = 0.5;
 /// Seconds in which the way opens and closes, so that the grips are not switched.
 const TURN_SECONDS: f32 = 0.25;
+/// The same for a beep, which is short: fast enough to leave the time between two beeps
+/// empty, and slow enough not to click.
+const BEEP_TURN_SECONDS: f32 = 0.005;
 
 /// Ranges of a [`Shape`], from `SHAPE_FROM_HZ` up, each `SHAPE_RATIO` times the one before.
 pub const SHAPE_RANGES: usize = 12;
@@ -89,6 +93,10 @@ pub struct Texture {
     open: f32,
     /// How far `open` moves in one sample.
     turn: f32,
+    beeps: Beeps,
+    /// The same two for a beep of an even row.
+    beep: f32,
+    beep_turn: f32,
 }
 
 impl Texture {
@@ -113,6 +121,9 @@ impl Texture {
             said: None,
             open: 0.0,
             turn: 1.0 / (TURN_SECONDS * rate as f32),
+            beeps: Beeps::default(),
+            beep: 0.0,
+            beep_turn: 1.0 / (BEEP_TURN_SECONDS * rate as f32),
         }
     }
 
@@ -127,11 +138,23 @@ impl Texture {
         }
         let to = self.wanted();
         self.open += (to - self.open).clamp(-self.turn, self.turn);
+        let to = if self.beeps.sounding() { 1.0 } else { 0.0 };
+        self.beep += (to - self.beep).clamp(-self.beep_turn, self.beep_turn);
         self.open
+    }
+
+    /// How far the way is open for a beep: all the way while a beep of an even row sounds,
+    /// as of an alarm, and not at all between two of them. What is known of the sound from
+    /// elsewhere plays no part, and neither does whether the row is taken for music.
+    pub fn beeps(&self) -> f32 {
+        self.beep
     }
 
     fn look(&mut self) {
         self.spectrum.of(&self.sound, self.at, &mut self.strengths);
+        let above = &self.strengths[self.grain[0].start..self.grain[self.grain.len() - 1].end];
+        let loud = above.iter().map(|s| s * s).sum::<f32>().sqrt() > QUIET;
+        self.beeps.look(above, loud);
         for (power, strength) in self.power.iter_mut().zip(&self.strengths) {
             *power += (strength * strength - *power) / TOGETHER;
         }

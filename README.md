@@ -65,12 +65,26 @@ the page.
 | Vibration from sound, `listen` | Yes, through those two motors |
 | Leaving out music, in `listen` | Yes, for music that repeats. It [takes up to a few minutes](docs/guide.md#a-game-that-has-no-vibration) |
 | Sounds that go on, such as a fire, rain or an engine, in `listen` | Yes, softly, for sounds that are plainly noise |
+| Beeps of a warning, an alarm or a timer, in `listen` | Yes, from the fourth beep of an even row |
 | Naming kinds of sound with a local model, in `listen` | Experimental. See [below](#sounds-that-go-on-and-a-model-that-names-them) |
 | Motors in the triggers, over the maker's own channel | On controllers with a four-motor channel |
 | Coils in the grips and triggers, and the virtual controller `stand-in` | Experimental |
 
 [Controllers and protocols](docs/controllers.md) lists the controllers, how each one is
 reached and the known limits.
+
+## Warnings you can feel
+
+Food that is about to burn, little health, a clock that runs out: games say it with beeps.
+They are notes that repeat, often softer than the music, so a rule that leaves music out
+leaves them out too. `listen` knows a row of beeps by how exact it is, one pitch that is
+switched on and off, as loud and as long every time and back after the same time, and taps
+the grips with every beep from the fourth on.
+
+In a recording of a game, a warning that beeped once a second under the music was felt at
+every beep from the sixth second on, and nothing else in two and a half minutes was taken
+for one. Eleven minutes of music and speech gave no tap at all.
+[How it is known](docs/guide.md#beeps).
 
 ## Sounds that go on, and a model that names them
 
@@ -79,11 +93,18 @@ that waits for a thump or a hit feels nothing of it. `listen` measures the grain
 instead: what is noise with no pitch that stands out reaches the grips as a soft, steady
 rumble, and music or a voice does not.
 
-Grain alone cannot tell poured water from a cymbal. With `./install.sh --model` a small
-model names what it hears, on your own processor:
+Grain alone cannot tell poured water from a cymbal. A small model can name what it hears,
+on your own processor. Get it once, and `listen` uses it from then on:
 
-- It looks at the last two seconds about once a second, which takes a few thousandths of a
-  second on one core. It is written out by hand in Rust and needs no other software.
+```sh
+./install.sh --user-only --model   # 22 MB, checked against fixed sums
+pad-haptics listen                 # says "kinds of sound: named by the model"
+pad-haptics listen --no-kinds      # one run without it
+```
+
+- It looks at the last two seconds about once a second, which takes 3.4 ms on one core and
+  36 MiB of memory. It is written out by hand in Rust and needs no other software.
+- The sound is never stored or sent anywhere. Of a sound it named, twelve numbers are kept.
 - When it finds an effect, a sound that is less plainly noise is let through as well. When
   it finds none, the way is closed, which keeps music and speech out from the first seconds.
 - What it said of a sound is remembered by the sound's shape, twelve numbers. The next time
@@ -93,8 +114,8 @@ On recordings of ten kinds of effect, of music and of speech, poured water and a
 cleaner were let through two to three times as long with the model, and music, singing and
 speech got through 1 to 3 percent of the time instead of 9 to 43. Laughter and crying got
 through more often than without it. It is experimental: it has been measured on recordings,
-not tuned on games. [The guide](docs/guide.md#naming-kinds-of-sound)
-says what is stored and how to turn it off.
+not tuned on games. [The guide](docs/guide.md#naming-kinds-of-sound) has every step: what
+the model changes, how to see what it says, what is stored and how to remove it.
 
 ## Install or remove
 
